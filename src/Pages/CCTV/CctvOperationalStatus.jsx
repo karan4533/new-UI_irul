@@ -16,6 +16,9 @@ import {
 } from 'lucide-react'
 import { DataTable, StatusBadge } from '../../Common/ui'
 import { cctvService } from '../../services/modules/cctvService'
+import { useAuth } from '../../context/AuthContext'
+import { demoValue, actorLabel } from '../../Common/liveDefaults'
+import { isLiveApiEnabled } from '../../services/api/tokenStore'
 
 const SHIFTS = [
     'Morning Shift (06:00 - 14:00)',
@@ -24,6 +27,8 @@ const SHIFTS = [
 ]
 
 const CctvOperationalStatus = () => {
+    const auth = useAuth()
+    const me = actorLabel(auth, 'Camera Room')
     const [checks, setChecks] = useState([])
     const [cameras, setCameras] = useState([])
     const [loading, setLoading] = useState(true)
@@ -35,7 +40,7 @@ const CctvOperationalStatus = () => {
     const [resolveForm, setResolveForm] = useState({
         rectifiedDate: new Date().toISOString().split('T')[0],
         rectifiedTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
-        rectifiedBy: 'S. Selvakumar (Technician)',
+        rectifiedBy: demoValue('S. Selvakumar (Technician)', me),
         resolutionNotes: '',
     })
 
@@ -43,12 +48,12 @@ const CctvOperationalStatus = () => {
     const [form, setForm] = useState({
         checkDate: new Date().toISOString().split('T')[0],
         shift: 'Morning Shift (06:00 - 14:00)',
-        inspectorId: 'EMP-CCTV-001',
-        inspectorName: 'S. Selvakumar (Camera Room In-charge)',
-        totalCamerasMonitored: 45,
-        onlineCount: 43,
-        offlineCount: 1,
-        underMaintenanceCount: 1,
+        inspectorId: demoValue('EMP-CCTV-001', auth?.employeeId || ''),
+        inspectorName: demoValue('S. Selvakumar (Camera Room In-charge)', me),
+        totalCamerasMonitored: demoValue(45, 0),
+        onlineCount: demoValue(43, 0),
+        offlineCount: demoValue(1, 0),
+        underMaintenanceCount: demoValue(1, 0),
         nvrStorageBufferHealth: '100% OK',
         anomaliesText: '',
         raiseTicket: true,
@@ -91,9 +96,9 @@ const CctvOperationalStatus = () => {
             const q = searchQuery.toLowerCase().trim()
             return (
                 !q ||
-                c.shift.toLowerCase().includes(q) ||
-                c.inspectorName.toLowerCase().includes(q) ||
-                c.checkDate.toLowerCase().includes(q)
+                String(c.shift || '').toLowerCase().includes(q) ||
+                String(c.inspectorName || '').toLowerCase().includes(q) ||
+                String(c.checkDate || '').toLowerCase().includes(q)
             )
         })
     }, [checks, searchQuery])
@@ -110,7 +115,9 @@ const CctvOperationalStatus = () => {
             anomalies.push({
                 cameraId: 'CAM-MULTIPLE',
                 anomalyDescription: form.anomaliesText,
-                actionTaken: form.raiseTicket ? 'High priority ticket automatically raised in IT/Maintenance queue.' : 'Noted in shift log.',
+                actionTaken: form.raiseTicket
+                    ? (isLiveApiEnabled() ? 'Defect logged in the CCTV Issue Register.' : 'High priority ticket automatically raised in IT/Maintenance queue.')
+                    : 'Noted in shift log.',
                 ticketRaised: form.raiseTicket,
             })
         }
@@ -131,12 +138,28 @@ const CctvOperationalStatus = () => {
         try {
             const res = await cctvService.logDailyCheck(payload)
             if (res.success) {
+                let ticketNote = ''
+                if (isLiveApiEnabled() && form.raiseTicket && anomalies.length > 0) {
+                    // Live: actually raise the defect in the Issue Register instead of only claiming it.
+                    const issueRes = await cctvService.createIssue({
+                        date: form.checkDate,
+                        zone: 'Multiple / Unspecified',
+                        assetId: '',
+                        assetName: 'Raised from shift check',
+                        defectCategory: 'Other / Unclassified Fault',
+                        severity: 'High',
+                        reportedBy: form.inspectorName,
+                        notes: form.anomaliesText,
+                        status: 'Open',
+                    })
+                    ticketNote = issueRes.success ? ` Issue ${issueRes.data.id} raised.` : ' (Issue register entry could not be created.)'
+                }
                 setChecks((prev) => [res.data, ...prev])
                 setShowLogModal(false)
-                setFeedbackMessage(`Operational shift check logged successfully. Status: ${res.data.status}`)
+                setFeedbackMessage(`Operational shift check logged successfully. Status: ${res.data.status}.${ticketNote}`)
                 setTimeout(() => setFeedbackMessage(''), 4000)
             } else {
-                alert(`Error: ${res.error?.message || 'Failed to log daily check'}`)
+                alert(`Error: ${typeof res.error === 'string' ? res.error : res.error?.message || 'Failed to log daily check'}`)
             }
         } catch (err) {
             console.error('Check submission failed:', err)
@@ -148,7 +171,7 @@ const CctvOperationalStatus = () => {
         setResolveForm({
             rectifiedDate: new Date().toISOString().split('T')[0],
             rectifiedTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
-            rectifiedBy: 'S. Selvakumar (Technician)',
+            rectifiedBy: demoValue('S. Selvakumar (Technician)', me),
             resolutionNotes: '',
         })
     }
@@ -230,7 +253,7 @@ const CctvOperationalStatus = () => {
                         ? 'bg-emerald-50 text-emerald-800'
                         : 'bg-amber-50 text-amber-800'
                 }`}>
-                    {row.nvrStorageBufferHealth || '100% OK'}
+                    {row.nvrStorageBufferHealth || 'Not recorded'}
                 </span>
             ),
         },

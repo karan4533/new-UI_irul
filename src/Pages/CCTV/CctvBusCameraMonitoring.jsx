@@ -17,6 +17,10 @@ import {
 } from 'lucide-react'
 import { DataTable, StatusBadge } from '../../Common/ui'
 import { cctvService } from '../../services/modules/cctvService'
+import { useAuth } from '../../context/AuthContext'
+import { demoValue, actorLabel } from '../../Common/liveDefaults'
+import { isLiveApiEnabled } from '../../services/api/tokenStore'
+import useBusDirectory from './useBusDirectory'
 
 const CAMERA_STATUSES = [
     'Online / Working',
@@ -28,6 +32,9 @@ const CAMERA_STATUSES = [
 const RECORDING_HEALTHS = ['Normal', 'Degraded', 'Error / Storage Full', 'Looping Glitch']
 
 const CctvBusCameraMonitoring = () => {
+    const auth = useAuth()
+    const me = actorLabel(auth, 'Camera Room')
+    const directory = useBusDirectory()
     const [audits, setAudits] = useState([])
     const [loading, setLoading] = useState(true)
     const [searchQuery, setSearchQuery] = useState('')
@@ -38,15 +45,15 @@ const CctvBusCameraMonitoring = () => {
 
     const [form, setForm] = useState({
         date: new Date().toISOString().split('T')[0],
-        busNo: 'BUS-04',
+        busNo: demoValue('BUS-04'),
         frontCameraStatus: 'Online / Working',
         cabinCameraStatus: 'Online / Working',
         rearCameraStatus: 'Online / Working',
         recordingHealth: 'Normal',
         footageQuality: '1080p Clear',
-        safetyObservation: 'Driver wore seatbelt, speed maintained below 40 km/h, emergency door clear.',
+        safetyObservation: demoValue('Driver wore seatbelt, speed maintained below 40 km/h, emergency door clear.'),
         incidentReported: false,
-        inspectorName: 'S. Selvakumar',
+        inspectorName: demoValue('S. Selvakumar', me),
     })
 
     const loadData = async () => {
@@ -90,9 +97,9 @@ const CctvBusCameraMonitoring = () => {
         const total = filteredAudits.length
         const allWorking = filteredAudits.filter(
             (a) =>
-                a.frontCameraStatus.includes('Working') &&
-                a.cabinCameraStatus.includes('Working') &&
-                a.rearCameraStatus.includes('Working')
+                String(a.frontCameraStatus || '').includes('Working') &&
+                String(a.cabinCameraStatus || '').includes('Working') &&
+                String(a.rearCameraStatus || '').includes('Working')
         ).length
         const defective = total - allWorking
         const incidents = filteredAudits.filter((a) => a.incidentReported).length
@@ -115,18 +122,18 @@ const CctvBusCameraMonitoring = () => {
                 setTimeout(() => setFeedbackMessage(''), 4000)
                 setForm({
                     date: new Date().toISOString().split('T')[0],
-                    busNo: 'BUS-04',
+                    busNo: demoValue('BUS-04'),
                     frontCameraStatus: 'Online / Working',
                     cabinCameraStatus: 'Online / Working',
                     rearCameraStatus: 'Online / Working',
                     recordingHealth: 'Normal',
                     footageQuality: '1080p Clear',
-                    safetyObservation: 'Driver wore seatbelt, speed maintained below 40 km/h, emergency door clear.',
+                    safetyObservation: demoValue('Driver wore seatbelt, speed maintained below 40 km/h, emergency door clear.'),
                     incidentReported: false,
-                    inspectorName: 'S. Selvakumar',
+                    inspectorName: demoValue('S. Selvakumar', me),
                 })
             } else {
-                alert(`Error: ${res.error?.message || 'Failed to submit camera audit'}`)
+                alert(`Error: ${typeof res.error === 'string' ? res.error : res.error?.message || 'Failed to submit camera audit'}`)
             }
         } catch (err) {
             console.error('Error submitting camera audit:', err)
@@ -142,8 +149,8 @@ const CctvBusCameraMonitoring = () => {
                 assetName: `In-Bus Surveillance Kit (${audit.busNo})`,
                 defectCategory: 'Camera Lens Scratched / Dirty',
                 severity: 'High',
-                reportedBy: audit.inspectorName || 'Camera Room Inspector',
-                assignedTechnician: 'Transport Maintenance Bay',
+                reportedBy: audit.inspectorName || me,
+                assignedTechnician: demoValue('Transport Maintenance Bay', 'Transport Manager'),
                 status: 'Open',
                 notes: `Triggered from In-Bus Audit ${audit.id}: Cabin/Camera issues observed: ${audit.safetyObservation}`,
             }
@@ -444,11 +451,13 @@ const CctvBusCameraMonitoring = () => {
                                     <input
                                         type='text'
                                         required
+                                        list='cctv-bus-options'
                                         value={form.busNo}
                                         onChange={(e) => setForm({ ...form, busNo: e.target.value })}
                                         placeholder='e.g. BUS-04'
                                         className='w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:ring-2 focus:ring-teal-500 focus:outline-hidden'
                                     />
+                                    <datalist id='cctv-bus-options'>{directory.busOptions.map((b) => <option key={b} value={b} />)}</datalist>
                                 </div>
                             </div>
 

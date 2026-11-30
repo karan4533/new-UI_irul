@@ -31,6 +31,7 @@ import { CALENDAR_UPDATED_EVENT, getActivityCalendarItems } from '../Activities/
 import { isLiveApiEnabled } from '../../services/api/tokenStore'
 import { createCalendarEvent, listCalendarEvents } from '../../services/api/calendarApiService'
 import FeedbackState from '../ui/FeedbackState'
+import IntegrationNotice from '../ui/IntegrationNotice'
 import {
     format,
     formatRangeLabel,
@@ -110,26 +111,6 @@ const AcademicCalendarPage = ({ roleKey }) => {
         startTime: '09:00',
         endTime: '10:00',
     })
-
-    const hydrateLiveCalendar = async () => {
-        if (!isLiveApiEnabled()) {
-            setLiveEvents([])
-            setLiveStatus('idle')
-            setLiveError('')
-            return
-        }
-        setLiveStatus('loading')
-        setLiveError('')
-        const res = await listCalendarEvents()
-        if (!res.success) {
-            setLiveEvents([])
-            setLiveStatus('failed')
-            setLiveError(typeof res.error === 'string' ? res.error : 'Failed to load calendar from the server.')
-            return
-        }
-        setLiveEvents(Array.isArray(res.data) ? res.data : [])
-        setLiveStatus('connected')
-    }
 
     useEffect(() => {
         const refresh = () => {
@@ -249,15 +230,15 @@ const AcademicCalendarPage = ({ roleKey }) => {
 
     return (
         <div className="space-y-6 font-inter pb-8">
-            {isLiveApiEnabled() ? (
+            {live ? (
                 <IntegrationNotice
-                    state={liveStatus === 'failed' ? 'failed' : liveStatus === 'connected' ? 'connected' : 'demo'}
-                    title={liveStatus === 'failed' ? 'Calendar hydrate failed' : liveStatus === 'connected' ? 'Live academic calendar' : 'Loading calendar'}
-                    description={liveStatus === 'failed'
+                    state={liveError ? 'failed' : liveLoading ? 'demo' : 'connected'}
+                    title={liveError ? 'Calendar hydrate failed' : liveLoading ? 'Loading calendar' : 'Live academic calendar'}
+                    description={liveError
                         ? liveError
-                        : liveStatus === 'connected'
-                            ? `Showing ${liveEvents.length} event(s) from GET /api/v1/calendar. Creates use POST /api/v1/calendar and re-hydrate — no sessionStorage SoT in live mode.`
-                            : 'Fetching calendar events from the server…'}
+                        : liveLoading
+                            ? 'Fetching calendar events from the server…'
+                            : `Showing ${liveItems.length} event(s) from the server calendar.`}
                 />
             ) : (
                 <IntegrationNotice

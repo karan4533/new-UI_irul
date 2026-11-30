@@ -29,7 +29,7 @@ const CctvIncidentVault = () => {
             if (res.success && Array.isArray(res.data)) {
                 // Approved requests or requests with clip delivery are stored in the incident vault
                 const vaulted = res.data.filter(
-                    (r) => r.currentApprovalTier === 'Approved' || r.clipDelivery !== null
+                    (r) => r.currentApprovalTier === 'Approved' || Boolean(r.clipDelivery)
                 )
                 setVaultItems(vaulted)
             }
@@ -49,16 +49,23 @@ const CctvIncidentVault = () => {
             const q = searchQuery.toLowerCase().trim()
             return (
                 !q ||
-                item.id.toLowerCase().includes(q) ||
-                item.requesterName.toLowerCase().includes(q) ||
-                item.reasonCategory.toLowerCase().includes(q) ||
+                String(item.id || '').toLowerCase().includes(q) ||
+                String(item.requesterName || '').toLowerCase().includes(q) ||
+                String(item.reasonCategory || '').toLowerCase().includes(q) ||
                 item.justificationText?.toLowerCase().includes(q)
             )
         })
     }, [vaultItems, searchQuery])
 
-    const handleExtendLock = (id) => {
-        setFeedbackMessage(`Retention lock extended by 60 days for incident case ${id}.`)
+    const handleExtendLock = async (id) => {
+        const res = await cctvService.extendRetentionLock(id, 60)
+        if (!res.success) {
+            setFeedbackMessage(typeof res.error === 'string' ? res.error : 'Could not extend the retention lock.')
+        } else {
+            setVaultItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...res.data } : item)))
+            setPreviewClip((prev) => (prev && prev.id === id ? { ...prev, ...res.data } : prev))
+            setFeedbackMessage(`Retention lock extended by 60 days for incident case ${id}.`)
+        }
         setTimeout(() => setFeedbackMessage(''), 4000)
     }
 
@@ -248,8 +255,8 @@ const CctvIncidentVault = () => {
                                 </div>
                                 <div className='p-3 bg-slate-900 rounded-xl border border-slate-800'>
                                     <span className='text-[10px] text-slate-400 block uppercase font-semibold'>Associated Hardware</span>
-                                    <span className='font-medium text-slate-200 mt-0.5 block'>{previewClip.cameraIds?.join(', ') || 'NVR Primary Channel'}</span>
-                                    <span className='text-[11px] text-slate-400 font-mono'>Duration: {previewClip.clipDelivery?.clipDurationSeconds ? `${previewClip.clipDelivery.clipDurationSeconds}s` : '1800s'}</span>
+                                    <span className='font-medium text-slate-200 mt-0.5 block'>{previewClip.cameraIds?.join(', ') || 'No camera linked'}</span>
+                                    <span className='text-[11px] text-slate-400 font-mono'>Duration: {previewClip.clipDelivery?.clipDurationSeconds ? `${previewClip.clipDelivery.clipDurationSeconds}s` : 'not recorded'}</span>
                                 </div>
                             </div>
 
@@ -257,7 +264,7 @@ const CctvIncidentVault = () => {
                             <div className='p-3 bg-slate-900 rounded-xl border border-slate-800 text-xs'>
                                 <span className='text-[10px] text-slate-400 block uppercase font-semibold'>Requisition &amp; Chain-of-Custody</span>
                                 <div className='text-slate-300 font-medium mt-1'>
-                                    Requester: <span className='text-white font-semibold'>{previewClip.requesterName}</span> ({previewClip.department})
+                                    Requester: <span className='text-white font-semibold'>{previewClip.requesterName}</span> {previewClip.department ? `(${previewClip.department})` : ''}
                                 </div>
                                 <div className='text-slate-400 text-[11px] mt-1 leading-relaxed'>
                                     Official Justification: <span className='text-slate-300'>{previewClip.justificationText || previewClip.reasonCategory}</span>
@@ -277,7 +284,7 @@ const CctvIncidentVault = () => {
                                 </div>
                                 <div className='text-right'>
                                     <span className='text-[10px] text-slate-400 block uppercase font-semibold'>Custody Status</span>
-                                    <span className='text-emerald-400 font-semibold text-[11px]'>Dossier Verified</span>
+                                    <span className={`font-semibold text-[11px] ${previewClip.clipDelivery ? 'text-emerald-400' : 'text-amber-300'}`}>{previewClip.clipDelivery ? 'Clip delivered & logged' : 'Awaiting clip delivery'}</span>
                                 </div>
                             </div>
                         </div>

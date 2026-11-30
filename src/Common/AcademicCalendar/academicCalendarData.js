@@ -258,6 +258,8 @@ export const ACADEMIC_CALENDAR_ROLE_CONFIG = {
     housekeepingmanager: { roleLabel: 'Housekeeping Manager', routeBase: '/housekeeping-manager/academic-calendar', pageTitle: 'Calendar' },
     maintenanceManager: { roleLabel: 'Maintenance Manager', routeBase: '/maintenance-manager/academic-calendar', pageTitle: 'Calendar' },
     maintenancemanager: { roleLabel: 'Maintenance Manager', routeBase: '/maintenance-manager/academic-calendar', pageTitle: 'Calendar' },
+    hostelWarden: { roleLabel: 'Hostel Warden', routeBase: '/hostel-warden/academic-calendar', pageTitle: 'Calendar' },
+    hostelwarden: { roleLabel: 'Hostel Warden', routeBase: '/hostel-warden/academic-calendar', pageTitle: 'Calendar' },
     transportManager: { roleLabel: 'Transport Manager', routeBase: '/transport-manager/academic-calendar', pageTitle: 'Calendar' },
     transportmanager: { roleLabel: 'Transport Manager', routeBase: '/transport-manager/academic-calendar', pageTitle: 'Calendar' },
     driver: { roleLabel: 'Driver', routeBase: '/driver/academic-calendar', pageTitle: 'Calendar' },

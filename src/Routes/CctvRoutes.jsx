@@ -18,6 +18,10 @@ import AddEscalationPage from '../Common/EscalationManagement/AddEscalationPage'
 import ViewEscalationPage from '../Common/EscalationManagement/ViewEscalationPage'
 import { EnterpriseOperationsRoutes } from './EnterpriseOperationsRoutes'
 import AttendanceAndLeaveWorkspace from '../Common/AttendanceAndLeave/AttendanceAndLeaveWorkspace'
+import MyLeaveRequestsList from '../Common/LeaveRequest/MyLeaveRequestsList'
+import AddLeaveRequestForm from '../Common/LeaveRequest/AddLeaveRequestForm'
+import ViewMyLeaveRequestPage from '../Common/LeaveRequest/ViewMyLeaveRequestPage'
+import { isLiveApiEnabled } from '../services/api/tokenStore'
 
 const CctvRoutes = () => {
     return (
@@ -35,7 +39,16 @@ const CctvRoutes = () => {
             <Route path="/cctv/gps-halt" element={<CctvGpsHalt />} />
             <Route path="/cctv/bus-last-drop" element={<CctvBusLastDrop />} />
             <Route path="/cctv/bus-camera-monitoring" element={<CctvBusCameraMonitoring />} />
-            <Route path="/cctv/attendance-and-leave" element={<AttendanceAndLeaveWorkspace defaultTab="overview" />} />
+            {/* Live: formal leave module (server approval chain). Mock keeps the demo workspace. */}
+            <Route path="/cctv/attendance-and-leave" element={isLiveApiEnabled() ? <Navigate to="/cctv/leave-request/my-requests" replace /> : <AttendanceAndLeaveWorkspace defaultTab="overview" />} />
+            {isLiveApiEnabled() ? (
+                <>
+                    <Route path="/cctv/leave-request" element={<Navigate to="/cctv/leave-request/my-requests" replace />} />
+                    <Route path="/cctv/leave-request/my-requests" element={<MyLeaveRequestsList roleKey="cctv" />} />
+                    <Route path="/cctv/leave-request/my-requests/add" element={<AddLeaveRequestForm roleKey="cctv" />} />
+                    <Route path="/cctv/leave-request/my-requests/view/:id" element={<ViewMyLeaveRequestPage roleKey="cctv" />} />
+                </>
+            ) : null}
             <Route path="/cctv/escalation-management" element={<EscalationListPage roleKey="cctv" />} />
             <Route path="/cctv/escalation-management/add-escalation" element={<AddEscalationPage roleKey="cctv" />} />
             <Route path="/cctv/escalation-management/view/:id" element={<ViewEscalationPage roleKey="cctv" />} />

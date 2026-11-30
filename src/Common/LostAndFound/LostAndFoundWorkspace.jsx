@@ -35,6 +35,7 @@ import { getProfileLabel } from '../../Pages/Authentication/profileOptions'
 import { lostFoundService } from '../../services/modules/lostFoundService'
 import { DataTable, StatusBadge } from '../ui'
 import { isLiveApiEnabled } from '../../services/api/tokenStore'
+import { downloadCsv } from '../utils/downloadCsv'
 
 export const ITEM_CATEGORIES = [
     'Electronics & Watches',

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react'
+import React, { useCallback, useEffect, useState, useMemo } from 'react'
 import {
     ClipboardCheck,
     Lock,
@@ -27,87 +27,13 @@ const EXCLUDED_CATEGORIES = [
     'Staff Dossiers, Service Books & Police Verifications',
 ]
 
-const INITIAL_REQUESTS = [
-    {
-        id: 'REQ-FLR-2026-001',
-        fileId: 'FILE-2026-005',
-        fileRefNo: 'LEGAL/CAMPUS/2026/DEED-01',
-        fileName: 'Institutional Land Ownership Title Deeds, Patta & DTCP Approvals',
-        category: 'Institutional Legal Deeds, DTCP Blueprints & Title Deeds',
-        confidentiality: 'Strictly Confidential / MD Approval Only',
-        requestedById: 'EMP-ADM-004',
-        requestedByName: 'R. Vijayaraghavan',
-        department: 'Administration',
-        departmentHeadApprover: 'K. Narayanaswamy (Admin Head)',
-        departmentHeadApprovalStatus: 'Approved',
-        purpose: 'Annual statutory land ceiling verification for CBSE renewal',
-        requestDate: '2026-03-01',
-        status: 'Pending Approval',
-        approvalRequired: 'Managing Director',
-        approvedBy: null,
-        approvalTimestamp: null,
-        isReturnable: 'Returnable',
-    },
-    {
-        id: 'REQ-FLR-2026-002',
-        fileId: 'FILE-2026-001',
-        fileRefNo: 'EXAM/CBSE/X/2025-26/TAB-01',
-        fileName: 'Grade 10 CBSE Board Examination Tabulation Register',
-        category: 'Examination Tabulation & Result Sheets',
-        confidentiality: 'Executive Confidential (HOD / JD Sign-off)',
-        requestedById: 'EMP-TCH-008',
-        requestedByName: 'M. Anand',
-        department: 'Academics',
-        departmentHeadApprover: 'Dr. Aruna Ramesh (Academic Dean)',
-        departmentHeadApprovalStatus: 'Approved',
-        purpose: 'Cross-verifying subject average percentiles for term review',
-        requestDate: '2026-03-08',
-        status: 'Pending Approval',
-        approvalRequired: 'Joint Director',
-        approvedBy: null,
-        approvalTimestamp: null,
-        isReturnable: 'Returnable',
-    },
-    {
-        id: 'REQ-FLR-2026-003',
-        fileId: 'FILE-2026-002',
-        fileRefNo: 'FIN/AUDIT/2024-25/LED-01',
-        fileName: 'Statutory Financial Audit Day Book & General Ledger',
-        category: 'Financial Audit Registers, Ledgers & Vouchers',
-        confidentiality: 'Department Restricted',
-        requestedById: 'EMP-FIN-019',
-        requestedByName: 'S. Ramanathan',
-        department: 'Finance',
-        departmentHeadApprover: 'P. Sundaram (Finance Head)',
-        departmentHeadApprovalStatus: 'Pending Dept Head',
-        purpose: 'Quarterly balance reconciliation for External Auditor',
-        requestDate: '2026-03-11',
-        status: 'Pending Dept Head',
-        approvalRequired: 'Department Head',
-        approvedBy: null,
-        approvalTimestamp: null,
-        isReturnable: 'Returnable',
-    },
-]
-
 const FileRoomAccessApprovals = () => {
     const { role: authRole } = useAuth()
     const isMdOrSuperAdmin = authRole === 'director' || authRole === 'superadmin'
 
-    const [requests, setRequests] = useState(() => {
-        const saved = localStorage.getItem('fileroom_access_requests')
-        if (saved) {
-            try {
-                const parsed = JSON.parse(saved)
-                if (Array.isArray(parsed) && parsed.length > 0) {
-                    return parsed.filter((r) => !EXCLUDED_CATEGORIES.includes(r.category))
-                }
-            } catch (err) {
-                console.warn('Failed to parse access requests:', err)
-            }
-        }
-        return INITIAL_REQUESTS
-    })
+    const [requests, setRequests] = useState([])
+    const [loading, setLoading] = useState(true)
+    const [loadError, setLoadError] = useState('')
 
     const [statusFilter, setStatusFilter] = useState('ALL')
     const [searchQuery, setSearchQuery] = useState('')
@@ -132,9 +58,30 @@ const FileRoomAccessApprovals = () => {
         isReturnable: 'Returnable',
     })
 
+    const applyRequests = useCallback((res) => {
+        if (res.success) {
+            setRequests(res.data.filter((r) => !EXCLUDED_CATEGORIES.includes(r.category)))
+            setLoadError('')
+        } else {
+            setRequests([])
+            setLoadError(typeof res.error === 'string' ? res.error : 'Access requisitions could not be loaded.')
+        }
+        setLoading(false)
+    }, [])
+
+    const loadRequests = useCallback(async () => {
+        applyRequests(await fileRoomService.getAccessRequests())
+    }, [applyRequests])
+
     useEffect(() => {
-        localStorage.setItem('fileroom_access_requests', JSON.stringify(requests))
-    }, [requests])
+        let cancelled = false
+        fileRoomService.getAccessRequests().then((res) => {
+            if (!cancelled) applyRequests(res)
+        })
+        return () => {
+            cancelled = true
+        }
+    }, [applyRequests])
 
     const filteredRequests = useMemo(() => {
         return requests.filter((r) => {
@@ -155,41 +102,34 @@ const FileRoomAccessApprovals = () => {
         })
     }, [requests, statusFilter, searchQuery])
 
-    const handleExecuteDecision = (e) => {
+    const handleExecuteDecision = async (e) => {
         e.preventDefault()
         if (!decisionModal) return
 
         const isStrictlyConfidential = decisionModal.confidentiality?.includes('MD Approval Only')
+        const approved = decisionType === 'APPROVE'
 
-        // If it's Department Head stage
+        // Department Head stage
         if (decisionModal.status === 'Pending Dept Head') {
-            const nextStatus = decisionType === 'APPROVE' ? 'Pending Approval' : 'Rejected'
-            const hodStatus = decisionType === 'APPROVE' ? 'Approved' : 'Rejected'
-            setRequests((prev) =>
-                prev.map((r) => {
-                    if (r.id === decisionModal.id) {
-                        return {
-                            ...r,
-                            status: nextStatus,
-                            departmentHeadApprovalStatus: hodStatus,
-                            decisionNotes,
-                            updatedAt: new Date().toISOString(),
-                        }
-                    }
-                    return r
-                })
-            )
-            setFeedbackMessage(
-                `Department Head ${decisionType === 'APPROVE' ? 'Approved' : 'Rejected'} request ${decisionModal.id}.`
-            )
+            const res = await fileRoomService.updateAccessRequest(decisionModal.id, {
+                status: approved ? 'Pending Approval' : 'Rejected',
+                departmentHeadApprovalStatus: approved ? 'Approved' : 'Rejected',
+                decisionNotes,
+            })
+            if (!res.success) {
+                alert(`Could not save the decision: ${res.error}`)
+                return
+            }
+            setFeedbackMessage(`Department Head ${approved ? 'Approved' : 'Rejected'} request ${decisionModal.id}.`)
             setTimeout(() => setFeedbackMessage(''), 4000)
             setDecisionModal(null)
             setDecisionNotes('')
+            loadRequests()
             return
         }
 
         // Custodian / MD approval stage
-        if (decisionType === 'APPROVE' && isStrictlyConfidential && !isMdOrSuperAdmin && !mdAuthorizedOverride) {
+        if (approved && isStrictlyConfidential && !isMdOrSuperAdmin && !mdAuthorizedOverride) {
             alert('Cannot approve: Strictly Confidential files require explicit Managing Director (MD) sign-off.')
             return
         }
@@ -198,28 +138,23 @@ const FileRoomAccessApprovals = () => {
             ? 'Dr. V. Thirunavukkarasu (Managing Director)'
             : 'Designated Approving Authority'
 
-        setRequests((prev) =>
-            prev.map((r) => {
-                if (r.id === decisionModal.id) {
-                    return {
-                        ...r,
-                        status: decisionType === 'APPROVE' ? 'Approved' : 'Rejected',
-                        approvedBy: decisionType === 'APPROVE' ? approverName : null,
-                        approvalTimestamp: new Date().toISOString(),
-                        decisionNotes,
-                    }
-                }
-                return r
-            })
-        )
+        const res = await fileRoomService.updateAccessRequest(decisionModal.id, {
+            status: approved ? 'Approved' : 'Rejected',
+            approvedBy: approved ? approverName : null,
+            approvalTimestamp: new Date().toISOString(),
+            decisionNotes,
+        })
+        if (!res.success) {
+            alert(`Could not save the decision: ${res.error}`)
+            return
+        }
 
-        setFeedbackMessage(
-            `Request ${decisionModal.id} has been ${decisionType === 'APPROVE' ? 'Approved' : 'Rejected'}.`
-        )
+        setFeedbackMessage(`Request ${decisionModal.id} has been ${approved ? 'Approved' : 'Rejected'}.`)
         setTimeout(() => setFeedbackMessage(''), 4000)
         setDecisionModal(null)
         setDecisionNotes('')
         setMdAuthorizedOverride(false)
+        loadRequests()
     }
 
     const handleRaiseSubmit = async (e) => {
@@ -229,31 +164,21 @@ const FileRoomAccessApprovals = () => {
             return
         }
 
-        const newReq = {
-            id: `REQ-FLR-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
-            fileId: `FILE-${Math.floor(100 + Math.random() * 900)}`,
-            fileRefNo: newRequestForm.fileRefNo,
-            fileName: newRequestForm.fileName,
-            category: newRequestForm.category,
-            confidentiality: newRequestForm.confidentiality,
-            requestedById: newRequestForm.requestedById || 'EMP-REQ',
-            requestedByName: newRequestForm.requestedByName,
-            department: newRequestForm.department,
-            departmentHeadApprover: newRequestForm.departmentHeadApprover || 'Department Head',
-            departmentHeadApprovalStatus: 'Pending Dept Head',
-            purpose: newRequestForm.purpose,
+        const res = await fileRoomService.createAccessRequest({
+            ...newRequestForm,
             requestDate: new Date().toISOString().split('T')[0],
+            departmentHeadApprovalStatus: 'Pending Dept Head',
             status: 'Pending Dept Head',
-            approvalRequired: newRequestForm.confidentiality?.includes('MD') ? 'Managing Director' : 'Joint Director',
-            approvedBy: null,
-            approvalTimestamp: null,
-            isReturnable: newRequestForm.isReturnable,
+        })
+        if (!res.success) {
+            alert(`Could not raise the request: ${res.error}`)
+            return
         }
 
-        setRequests((prev) => [newReq, ...prev])
-        setFeedbackMessage(`Access request ${newReq.id} raised and routed to Dept Head (${newReq.departmentHeadApprover}).`)
+        setFeedbackMessage(`Access request ${res.data.id} raised and routed to Dept Head (${res.data.departmentHeadApprover}).`)
         setTimeout(() => setFeedbackMessage(''), 4500)
         setShowRaiseModal(false)
+        loadRequests()
         setNewRequestForm({
             fileRefNo: '',
             fileName: '',
@@ -505,10 +430,15 @@ const FileRoomAccessApprovals = () => {
                     </h2>
                 </div>
                 <div className='p-2'>
+                    {loadError && (
+                        <div className='mb-3 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800'>
+                            {loadError}
+                        </div>
+                    )}
                     <DataTable
                         columns={columns}
                         data={filteredRequests}
-                        emptyMessage='No access requisitions match the selected criteria.'
+                        emptyMessage={loading ? 'Loading access requisitions...' : 'No access requisitions match the selected criteria.'}
                     />
                 </div>
             </div>

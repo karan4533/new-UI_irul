@@ -1,10 +1,12 @@
 /**
  * Hostel Warden — FastAPI /api/v1/ops/hostel-assignments|hostel-payments
- * Full-collection PUT persistence (same pattern as library). No mock fallback when live fails.
+ * Lists read the whole collection; saves write ONE record (PUT .../items/{id}) merged onto the
+ * stored copy. No mock fallback when live fails.
  */
 
 import { apiClient } from './apiClient.js'
 import { isLiveApiEnabled } from './tokenStore.js'
+import { generateUniqueId } from '../models/index.js'
 
 function requireLive() {
   if (!isLiveApiEnabled()) {
@@ -85,37 +87,48 @@ export function replaceHostelPayments(rows, options = {}) {
   return replaceCollection('/api/v1/ops/hostel-payments', rows, options)
 }
 
-/** Append one assignment (read-modify-write full collection). */
-export async function upsertHostelAssignment(assignment, options = {}) {
-  const listed = await listHostelAssignments(options)
-  if (!listed.success) return listed
-  const rows = Array.isArray(listed.data) ? [...listed.data] : []
-  const next = mapAssignmentToUi(assignment)
-  if (!next.id) {
-    next.id = `HAS-${String(rows.length + 1).padStart(4, '0')}`
-  }
-  const idx = rows.findIndex((row) => String(row.id) === String(next.id))
-  if (idx >= 0) rows[idx] = { ...rows[idx], ...next }
-  else rows.unshift(next)
-  const saved = await replaceHostelAssignments(rows, options)
-  if (!saved.success) return saved
-  const mapped = (saved.data || []).map(mapAssignmentToUi)
-  return { ...saved, data: mapped.find((row) => String(row.id) === String(next.id)) || next, rows: mapped }
+const stripSource = (row) => {
+  const { source: _source, ...rest } = row || {}
+  return rest
 }
 
-export async function upsertHostelPayment(payment, options = {}) {
-  const listed = await listHostelPayments(options)
-  if (!listed.success) return listed
-  const rows = Array.isArray(listed.data) ? [...listed.data] : []
-  const next = mapPaymentToUi(payment)
-  if (!next.id) {
-    next.id = `HPY-${String(rows.length + 1).padStart(4, '0')}`
+/**
+ * Save ONE record (PUT /ops/{collection}/items/{id}) merged onto the stored copy, so two users
+ * editing different rows never overwrite each other. Returns the refreshed list in `rows`.
+ */
+async function upsertRecord(collection, mapper, list, incoming, idPrefix, options = {}) {
+  const blocked = requireLive()
+  if (blocked) return blocked
+  const id = String(incoming?.id || generateUniqueId(idPrefix))
+
+  const current = await apiClient.get(`/api/v1/ops/${collection}`, { skipMock: true, ...options })
+  if (!current.success) return { ...current, data: null }
+  const existing = (Array.isArray(current.data) ? current.data : []).find((row) => String(row.id) === id)
+  // Merge on the stored row first, so a partial update keeps the fields it does not send.
+  const next = mapper({ ...(existing || {}), ...(incoming || {}), id })
+  const body = stripSource(next)
+
+  const saved = await apiClient.put(
+    `/api/v1/ops/${collection}/items/${encodeURIComponent(next.id)}`,
+    body,
+    { skipMock: true, ...options },
+  )
+  if (!saved.success) return { ...saved, data: null }
+
+  const refreshed = await list(options)
+  return {
+    ...saved,
+    data: mapper(saved.data || body),
+    rows: refreshed.success ? refreshed.data : [],
   }
-  const idx = rows.findIndex((row) => String(row.id) === String(next.id))
-  if (idx >= 0) rows[idx] = { ...rows[idx], ...next }
-  else rows.unshift(next)
-  const saved = await replaceHostelPayments(rows, options)
-  if (!saved.success) return saved
-  const mapped = (saved.data || []).map(mapPaymentToUi)
-  return { ...saved, data: mapped.find((row) => String(row.id) === String(next.id)) || next, rows: mapped }
+}
+
+/** Create or update one hostel assignment (student bed allocation). */
+export async function upsertHostelAssignment(assignment, options = {}) {
+  return upsertRecord('hostel-assignments', mapAssignmentToUi, listHostelAssignments, assignment, 'HAS', options)
+}
+
+/** Create or update one hostel fee payment. */
+export async function upsertHostelPayment(payment, options = {}) {
+  return upsertRecord('hostel-payments', mapPaymentToUi, listHostelPayments, payment, 'HPY', options)
 }

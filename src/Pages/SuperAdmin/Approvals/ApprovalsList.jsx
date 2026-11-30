@@ -5,6 +5,7 @@ import { toast } from 'react-toastify'
 import {
     DataTable,
     DataToolbar,
+    FeedbackState,
     PageHeader,
     Pagination,
     StatusBadge,
@@ -25,29 +26,49 @@ const ApprovalsList = () => {
     const live = isLiveApiEnabled()
     const [urlParams, setUrlParams] = useSearchParams()
     const initialTableState = parseTableState(urlParams)
-    const [records, setRecords] = useState(() => (live ? [] : getAllApprovalRequests()))
+    const [records, setRecords] = useState([])
     const [search, setSearch] = useState(initialTableState.query)
     const [category, setCategory] = useState(initialTableState.filters.category || '')
     const [status, setStatus] = useState(initialTableState.filters.status || '')
     const [page, setPage] = useState(initialTableState.page)
     const [pageSize, setPageSize] = useState(urlParams.has('pageSize') ? initialTableState.pageSize : 5)
+    const [loading, setLoading] = useState(Boolean(live))
+    const [refreshing, setRefreshing] = useState(false)
+    const [error, setError] = useState('')
+    const [refreshNotice, setRefreshNotice] = useState(null)
 
-    const loadLive = useCallback(async () => {
+    const categoryOptions = useMemo(
+        () => Array.from(new Set([...REQUEST_CATEGORIES, ...records.map((record) => record.category).filter(Boolean)])),
+        [records],
+    )
+
+    const loadInbox = useCallback(async ({ notifySuccess = false } = {}) => {
+        setRefreshing(true)
+        setError('')
         const res = await listApprovalsInbox()
+        setRefreshing(false)
+        setLoading(false)
         if (!res.success) {
-            setRecords([])
+            const message = typeof res.error === 'string' ? res.error : 'Approval inbox could not be loaded.'
+            setError(message)
+            if (notifySuccess) {
+                setRefreshNotice({ tone: 'error', message })
+                toast.error(message)
+            }
             return
         }
         setRecords(Array.isArray(res.data) ? res.data : [])
+        if (notifySuccess) {
+            setRefreshNotice({ tone: 'success', message: 'Approval inbox refreshed.' })
+            toast.success('Approval inbox refreshed.')
+        }
     }, [])
 
     useEffect(() => {
-        if (!isLiveApiEnabled()) {
-            setRecords(getAllApprovalRequests())
-            return
-        }
-        loadLive()
-    }, [loadLive])
+        if (!live) return undefined
+        const timer = setTimeout(() => { loadInbox() }, 0)
+        return () => clearTimeout(timer)
+    }, [live, loadInbox])
 
     const summary = useMemo(() => getApprovalSummary(records), [records])
     const filteredRecords = useMemo(

@@ -1,173 +1,141 @@
 /**
- * Physical File Room & Archives Domain Service
- * Handles custody of physical and digital records, 4-tier storage coordinates,
- * confidentiality classification, checkout chains, overdue evaluation,
- * file renaming, disposal workflows, access requisitions, and audit activities.
+ * Physical File Room & Archives Domain Service (live).
+ *
+ * Every record is stored in a FastAPI ops collection and saved one record at a time
+ * (PUT /api/v1/ops/{collection}/items/{id}), so two custodians editing different files never
+ * overwrite each other.
+ *
+ *   fileroom-register     files (recordKind "file") and inward deposits (recordKind "inward")
+ *   fileroom-issues       outward checkouts / returns
+ *   fileroom-requisitions access requisitions and their department / MD approvals
+ *   fileroom-disposals    archival disposals and certificates
+ *   fileroom-activities   movement & audit trail
+ *
+ * These collections match the File Room workspace (Common/FileRoom/fileRoomData.js), so both
+ * screens read and write the same registers.
+ *
+ * Live mode only. With VITE_USE_MOCK=true every method returns an error instead of demo data.
  */
 
 import { apiClient } from '../api/apiClient.js';
-import { mockAdapter } from '../api/mockAdapter.js';
-import { validateRequired, createStorageLocation, CONFIDENTIALITY_TIERS } from '../models/index.js';
+import { isLiveApiEnabled } from '../api/tokenStore.js';
+import { generateUniqueId, validateRequired, createStorageLocation, CONFIDENTIALITY_TIERS } from '../models/index.js';
 import { createSuccessResponse, createErrorResponse } from '../api/responseEnvelope.js';
 
-const INITIAL_DISPOSALS_SEED = [
-  {
-    id: 'DISP-2026-001',
-    fileId: 'FILE-2026-OLD-01',
-    fileRefNo: 'FIN/AUDIT/2018-19/VOUCH-12',
-    fileName: 'Financial Audit Vouchers & Cash Receipts (FY 2018-2019)',
-    category: 'Financial Audit Registers, Ledgers & Vouchers',
-    ownerDepartment: 'Finance',
-    retentionRule: '3 Years Audit Clearance',
-    disposalMethod: 'Shredding',
-    scheduledDate: '2026-02-15',
-    disposalDate: '2026-02-16',
-    boardResolutionNo: 'BOM-RES-2026/44',
-    authorizedBy: 'Dr. V. Thirunavukkarasu (Managing Director)',
-    witnesses: 'K. Rajendran (Custodian), S. Meenakshi (Internal Auditor)',
-    certificateNumber: 'CERT-DISP-2026-001',
-    status: 'Completed',
-    remarks: 'Industrial cross-cut shredding witnessed and certified per statutory archival guidelines.',
-  },
-  {
-    id: 'DISP-2026-002',
-    fileId: 'FILE-2026-OLD-02',
-    fileRefNo: 'PROC/TENDER/2019/COMP-04',
-    fileName: 'Campus Canteen Vendor Bids & Quotation Comparative Sheets (2019)',
-    category: 'Procurement, Vendor Agreements & Contracts',
-    ownerDepartment: 'Operations / Facilities',
-    retentionRule: '5 Years Post-Graduation',
-    disposalMethod: 'Incineration',
-    scheduledDate: '2026-03-01',
-    disposalDate: '2026-03-02',
-    boardResolutionNo: 'BOM-RES-2026/52',
-    authorizedBy: 'Dr. K. S. Sundaram (Joint Director)',
-    witnesses: 'K. Rajendran (Custodian), M. Parthiban (Facilities Manager)',
-    certificateNumber: 'CERT-DISP-2026-002',
-    status: 'Completed',
-    remarks: 'Eco-incineration executed post statutory retention timeline expiration.',
-  },
+const OPS = '/api/v1/ops';
+const REGISTER = 'fileroom-register';
+const ISSUES = 'fileroom-issues';
+const REQUISITIONS = 'fileroom-requisitions';
+const DISPOSALS = 'fileroom-disposals';
+const ACTIVITIES = 'fileroom-activities';
+
+const FILE_KIND = 'file';
+const INWARD_KIND = 'inward';
+
+const LIVE_OFF = 'Live API is disabled. Set VITE_USE_MOCK=false and VITE_API_BASE_URL.';
+
+const STUDENT_STAFF_CATEGORIES = [
+  'Student Academic & Cumulative Records',
+  'Student Transfer Certificates (TC) & Clearance Stubs',
+  'Staff Dossiers, Service Books & Police Verifications',
 ];
 
-const INITIAL_ACTIVITIES_SEED = [
-  {
-    id: 'ACT-FLR-001',
-    timestamp: '2026-03-12T09:30:00Z',
-    action: 'FILE_REGISTERED',
-    fileRefNo: 'EXAM/CBSE/X/2026/TAB-01',
-    fileName: 'CBSE Grade 10 Pre-Board Tabulation Dossier',
-    actor: 'K. Rajendran (Custodian)',
-    department: 'Academics',
-    details: 'Physical dossier cataloged into Rack A, Shelf 01, Box 01.',
-  },
-  {
-    id: 'ACT-FLR-002',
-    timestamp: '2026-03-11T14:15:00Z',
-    action: 'FILE_CHECKOUT',
-    fileRefNo: 'LEGAL/CAMPUS/2026/DEED-01',
-    fileName: 'Institutional Land Ownership Title Deeds',
-    actor: 'R. Vijayaraghavan',
-    department: 'Administration',
-    details: 'Checked out for CBSE Land Ceiling Verification (MD Approved).',
-  },
-  {
-    id: 'ACT-FLR-003',
-    timestamp: '2026-03-10T11:45:00Z',
-    action: 'FILE_RENAMED',
-    fileRefNo: 'GOVT/AFFIL/2025/NOC-02',
-    fileName: 'CBSE Senior Secondary Affiliation Renewal Dossier',
-    actor: 'K. Rajendran (Custodian)',
-    department: 'PRO',
-    details: 'File renamed from "Draft Affiliation Papers" to official title.',
-  },
-  {
-    id: 'ACT-FLR-004',
-    timestamp: '2026-03-08T16:20:00Z',
-    action: 'DISPOSAL_CERTIFIED',
-    fileRefNo: 'FIN/AUDIT/2018-19/VOUCH-12',
-    fileName: 'Financial Audit Vouchers & Cash Receipts (FY 2018-2019)',
-    actor: 'Dr. V. Thirunavukkarasu (MD)',
-    department: 'Finance',
-    details: 'Disposal certificate CERT-DISP-2026-001 issued following shredding.',
-  },
-];
+const today = () => new Date().toISOString().split('T')[0];
 
-const INITIAL_ACCESS_REQUESTS_SEED = [
-  {
-    id: 'REQ-FLR-2026-001',
-    fileId: 'FILE-2026-005',
-    fileRefNo: 'LEGAL/CAMPUS/2026/DEED-01',
-    fileName: 'Institutional Land Ownership Title Deeds, Patta & DTCP Approvals',
-    category: 'Institutional Legal Deeds, DTCP Blueprints & Title Deeds',
-    confidentiality: 'Strictly Confidential / MD Approval Only',
-    requestedById: 'EMP-ADM-004',
-    requestedByName: 'R. Vijayaraghavan',
-    department: 'Administration',
-    departmentHeadApprover: 'K. Narayanaswamy (Admin Head)',
-    departmentHeadApprovalStatus: 'Approved',
-    purpose: 'Annual statutory land ceiling verification for CBSE renewal',
-    requestDate: '2026-03-01',
-    status: 'Pending Approval',
-    approvalRequired: 'Managing Director',
-    approvedBy: null,
-    approvalTimestamp: null,
-    isReturnable: 'Returnable',
-  },
-  {
-    id: 'REQ-FLR-2026-002',
-    fileId: 'FILE-2026-001',
-    fileRefNo: 'EXAM/CBSE/X/2025-26/TAB-01',
-    fileName: 'Grade 10 CBSE Board Examination Tabulation Register',
-    category: 'Examination Tabulation & Result Sheets',
-    confidentiality: 'Executive Confidential (HOD / JD Sign-off)',
-    requestedById: 'EMP-TCH-008',
-    requestedByName: 'M. Anand',
-    department: 'Academics',
-    departmentHeadApprover: 'Dr. Aruna Ramesh (Academic Dean)',
-    departmentHeadApprovalStatus: 'Approved',
-    purpose: 'Cross-verifying subject average percentiles for term review',
-    requestDate: '2026-03-08',
-    status: 'Pending Approval',
-    approvalRequired: 'Joint Director',
-    approvedBy: null,
-    approvalTimestamp: null,
-    isReturnable: 'Returnable',
-  },
-  {
-    id: 'REQ-FLR-2026-003',
-    fileId: 'FILE-2026-002',
-    fileRefNo: 'FIN/AUDIT/2024-25/LED-01',
-    fileName: 'Statutory Financial Audit Day Book & General Ledger',
-    category: 'Financial Audit Registers, Ledgers & Vouchers',
-    confidentiality: 'Department Restricted',
-    requestedById: 'EMP-FIN-019',
-    requestedByName: 'S. Ramanathan',
-    department: 'Finance',
-    departmentHeadApprover: 'P. Sundaram (Finance Head)',
-    departmentHeadApprovalStatus: 'Pending Dept Head',
-    purpose: 'Quarterly balance reconciliation for External Auditor',
-    requestDate: '2026-03-11',
-    status: 'Pending Dept Head',
-    approvalRequired: 'Department Head',
-    approvedBy: null,
-    approvalTimestamp: null,
-    isReturnable: 'Returnable',
-  },
-];
-
-const ensureStores = () => {
-  if (mockAdapter && mockAdapter.stores) {
-    if (!mockAdapter.stores['fileroom_disposals'] || mockAdapter.stores['fileroom_disposals'].length === 0) {
-      mockAdapter.stores['fileroom_disposals'] = mockAdapter.loadStore('fileroom_disposals', INITIAL_DISPOSALS_SEED);
-    }
-    if (!mockAdapter.stores['fileroom_activities'] || mockAdapter.stores['fileroom_activities'].length === 0) {
-      mockAdapter.stores['fileroom_activities'] = mockAdapter.loadStore('fileroom_activities', INITIAL_ACTIVITIES_SEED);
-    }
-    if (!mockAdapter.stores['fileroom_access_requests'] || mockAdapter.stores['fileroom_access_requests'].length === 0) {
-      mockAdapter.stores['fileroom_access_requests'] = mockAdapter.loadStore('fileroom_access_requests', INITIAL_ACCESS_REQUESTS_SEED);
-    }
-  }
+const stripMeta = (row) => {
+  const next = {};
+  Object.keys(row || {}).forEach((key) => {
+    if (!key.startsWith('_')) next[key] = row[key];
+  });
+  return next;
 };
+
+const errorText = (res, fallback) => (res && typeof res.error === 'string' && res.error ? res.error : fallback);
+
+/** Live rows of one collection, optionally filtered. */
+async function listRows(collection, predicate = () => true, label = collection) {
+  if (!isLiveApiEnabled()) return createErrorResponse(LIVE_OFF, []);
+  const res = await apiClient.get(`${OPS}/${collection}`, { skipMock: true });
+  if (!res || !res.success) return createErrorResponse(errorText(res, `Could not load ${label}.`), []);
+  const rows = (Array.isArray(res.data) ? res.data : []).filter(predicate);
+  return createSuccessResponse(rows, { total: rows.length });
+}
+
+/** Save one record (create or replace). Returns the saved row as the server stored it. */
+async function saveRow(collection, row, label = collection) {
+  if (!isLiveApiEnabled()) return createErrorResponse(LIVE_OFF);
+  const id = String(row.id || '');
+  if (!id) return createErrorResponse(`A ${label} id is required.`);
+  const res = await apiClient.put(`${OPS}/${collection}/items/${encodeURIComponent(id)}`, stripMeta(row), { skipMock: true });
+  if (!res || !res.success) return createErrorResponse(errorText(res, `Could not save ${label}.`));
+  return createSuccessResponse(res.data || row);
+}
+
+async function deleteRow(collection, id, label = collection) {
+  if (!isLiveApiEnabled()) return createErrorResponse(LIVE_OFF);
+  const res = await apiClient.delete(`${OPS}/${collection}/items/${encodeURIComponent(id)}`, { skipMock: true });
+  if (!res || !res.success) return createErrorResponse(errorText(res, `Could not delete ${label}.`));
+  return createSuccessResponse(res.data || { deleted: true, id });
+}
+
+const isFile = (row) => row?.recordKind === FILE_KIND;
+const isInward = (row) => row?.recordKind === INWARD_KIND;
+
+/** Fetch the file master rows (kind "file"). */
+async function loadFiles() {
+  return listRows(REGISTER, isFile, 'file register');
+}
+
+async function findFile(id) {
+  const res = await loadFiles();
+  if (!res.success) return { error: res.error };
+  const file = res.data.find((f) => String(f.id) === String(id) || f.fileRefNo === id);
+  return file ? { file, all: res.data } : { error: `File ${id} not found.` };
+}
+
+/** Best-effort audit trail entry. Never blocks or fails the action that triggered it. */
+async function recordActivity(activity = {}) {
+  const row = {
+    id: generateUniqueId('ACT-FLR'),
+    timestamp: new Date().toISOString(),
+    action: activity.action || 'FILE_OPERATION',
+    fileRefNo: activity.fileRefNo || 'GENERAL',
+    fileName: activity.fileName || 'Archive Record',
+    actor: activity.actor || 'Custodian',
+    recipientName: activity.recipientName || '',
+    department: activity.department || 'Administration',
+    movementPath: activity.movementPath || '',
+    details: activity.details || '',
+  };
+  try {
+    await saveRow(ACTIVITIES, row, 'activity');
+  } catch (err) {
+    console.warn('File room activity not recorded:', err);
+  }
+  return row;
+}
+
+const filterByDate = (files, params) => {
+  let next = files;
+  if (params.fromDate || params.toDate) {
+    next = next.filter((f) => {
+      const fileDate = f.accessionDate || f.lastMovementDate || f.createdAt?.split('T')[0] || '';
+      if (!fileDate) return true;
+      if (params.fromDate && fileDate < params.fromDate) return false;
+      if (params.toDate && fileDate > params.toDate) return false;
+      return true;
+    });
+  }
+  if (params.accessionDate) {
+    next = next.filter((f) => (f.accessionDate || f.lastMovementDate || f.createdAt?.split('T')[0] || '') === params.accessionDate);
+  }
+  if (params.excludeStudentStaff) {
+    next = next.filter((f) => !STUDENT_STAFF_CATEGORIES.includes(f.category));
+  }
+  return next;
+};
+
+const byNewest = (field) => (a, b) => String(b[field] || '').localeCompare(String(a[field] || ''));
 
 export const fileRoomService = {
   // ==========================================================================
@@ -175,191 +143,147 @@ export const fileRoomService = {
   // ==========================================================================
 
   async getFiles(params = {}) {
-    ensureStores();
-    const res = await apiClient.get('/api/v1/fileroom/files', { params });
-    if (!res.success || !Array.isArray(res.data)) {
-      return res;
-    }
-
-    let files = res.data;
-
-    // Filter by Date Range (fromDate, toDate) based on accessionDate or lastMovementDate or createdAt
-    if (params.fromDate || params.toDate) {
-      files = files.filter((f) => {
-        const fileDate = f.accessionDate || f.lastMovementDate || f.createdAt?.split('T')[0] || '';
-        if (!fileDate) return true;
-        if (params.fromDate && fileDate < params.fromDate) return false;
-        if (params.toDate && fileDate > params.toDate) return false;
-        return true;
-      });
-    }
-
-    // Filter by accessionDate exact match if provided
-    if (params.accessionDate) {
-      files = files.filter((f) => {
-        const fileDate = f.accessionDate || f.lastMovementDate || f.createdAt?.split('T')[0] || '';
-        return fileDate === params.accessionDate;
-      });
-    }
-
-    // Filter out Student & Staff records if requested
-    if (params.excludeStudentStaff) {
-      const studentStaffCategories = [
-        'Student Academic & Cumulative Records',
-        'Student Transfer Certificates (TC) & Clearance Stubs',
-        'Staff Dossiers, Service Books & Police Verifications',
-      ];
-      files = files.filter((f) => !studentStaffCategories.includes(f.category));
-    }
-
+    const res = await loadFiles();
+    if (!res.success) return res;
+    const files = filterByDate(res.data, params);
     return createSuccessResponse(files, { total: files.length });
   },
 
   async getFileById(id) {
-    return apiClient.get(`/api/v1/fileroom/files/${id}`);
+    const found = await findFile(id);
+    if (found.error) return createErrorResponse(found.error);
+    return createSuccessResponse(found.file);
   },
 
-  /**
-   * Directly registers a new physical file into master custody.
-   * Standardizes 4-tier storage coordinates, confidentiality, and document attachments.
-   */
+  /** Accession a physical file into master custody. */
   async registerFile(fileData = {}) {
-    ensureStores();
-    const validation = validateRequired(fileData, [
-      'fileRefNo',
-      'fileName',
-      'category',
-      'ownerDepartment',
-    ]);
-    if (!validation.valid) {
-      return createErrorResponse(validation.errors);
-    }
+    const validation = validateRequired(fileData, ['fileRefNo', 'fileName', 'category', 'ownerDepartment']);
+    if (!validation.valid) return createErrorResponse(validation.errors);
 
-    const today = new Date().toISOString().split('T')[0];
-    const payload = {
+    const now = new Date().toISOString();
+    const row = {
       ...fileData,
+      id: fileData.id || generateUniqueId('FILE'),
+      recordKind: FILE_KIND,
       storageLocation: createStorageLocation(fileData.storageLocation || {}),
       confidentiality: fileData.confidentiality || CONFIDENTIALITY_TIERS.STANDARD,
       currentLocationStatus: fileData.currentLocationStatus || 'In File Room',
-      accessionDate: fileData.accessionDate || today,
-      lastMovementDate: today,
+      accessionDate: fileData.accessionDate || today(),
+      lastMovementDate: today(),
       isReturnable: fileData.isReturnable ?? 'Returnable',
       attachment: fileData.attachment || null,
       heldByUserId: null,
       heldByUserName: null,
       heldByUserDept: null,
+      createdAt: now,
+      updatedAt: now,
     };
-
-    const res = await apiClient.post('/api/v1/fileroom/files', payload);
+    const res = await saveRow(REGISTER, row, 'file');
     if (res.success) {
-      this.logActivity({
+      recordActivity({
         action: 'FILE_REGISTERED',
         fileRefNo: res.data.fileRefNo,
         fileName: res.data.fileName,
         actor: fileData.registeredBy || 'File Room Custodian',
+        recipientName: 'File Room Archive',
         department: res.data.ownerDepartment,
-        details: `Physical file accessioned into ${res.data.storageLocation?.cupboardRack || 'Rack'}, ${res.data.storageLocation?.shelfLevel || 'Shelf'}.`,
+        movementPath: `Accessioned → ${res.data.storageLocation?.rackNo || 'Rack'}, ${res.data.storageLocation?.shelfNo || 'Shelf'}`,
+        details: `Physical file accessioned into ${res.data.storageLocation?.rackNo || 'Rack'}, ${res.data.storageLocation?.shelfNo || 'Shelf'}.`,
       });
     }
     return res;
   },
 
   async updateFile(id, fileData = {}) {
-    ensureStores();
-    if (fileData.storageLocation) {
-      fileData.storageLocation = createStorageLocation(fileData.storageLocation);
-    }
-    const res = await apiClient.put(`/api/v1/fileroom/files/${id}`, fileData);
+    const found = await findFile(id);
+    if (found.error) return createErrorResponse(found.error);
+    const merged = {
+      ...found.file,
+      ...fileData,
+      id: found.file.id,
+      recordKind: FILE_KIND,
+      storageLocation: fileData.storageLocation ? createStorageLocation(fileData.storageLocation) : found.file.storageLocation,
+      updatedAt: new Date().toISOString(),
+    };
+    const res = await saveRow(REGISTER, merged, 'file');
     if (res.success) {
-      this.logActivity({
+      recordActivity({
         action: 'FILE_UPDATED',
         fileRefNo: res.data.fileRefNo,
         fileName: res.data.fileName,
         actor: fileData.updatedBy || 'File Room Custodian',
         department: res.data.ownerDepartment,
-        details: `File metadata updated.`,
+        details: 'File metadata updated.',
       });
     }
     return res;
   },
 
-  /**
-   * Renames a file in repository and updates active loans and activities.
-   */
+  /** Rename a file and keep open checkouts showing the new title. */
   async renameFile(id, newFileName) {
-    ensureStores();
     if (!newFileName || typeof newFileName !== 'string' || newFileName.trim().length < 3) {
       return createErrorResponse('File name must be at least 3 characters.');
     }
-
     const trimmed = newFileName.trim();
-    const filesCollection = mockAdapter.stores['fileroom_files'] || [];
-    const file = filesCollection.find((f) => String(f.id) === String(id) || f.fileRefNo === id);
-    if (!file) {
-      return createErrorResponse(`File ${id} not found.`);
+    const found = await findFile(id);
+    if (found.error) return createErrorResponse(found.error);
+    const oldName = found.file.fileName;
+
+    const saved = await saveRow(REGISTER, { ...found.file, fileName: trimmed, updatedAt: new Date().toISOString() }, 'file');
+    if (!saved.success) return saved;
+
+    const issues = await listRows(ISSUES, (issue) => String(issue.fileId) === String(found.file.id) || issue.fileRefNo === found.file.fileRefNo, 'checkouts');
+    if (issues.success) {
+      for (const issue of issues.data) {
+        await saveRow(ISSUES, { ...issue, fileName: trimmed }, 'checkout');
+      }
     }
 
-    const oldName = file.fileName;
-    file.fileName = trimmed;
-    file.updatedAt = new Date().toISOString();
-    mockAdapter.persistStore('fileroom_files');
-
-    // Also sync active checkout register rows if any
-    const outwardCollection = mockAdapter.stores['fileroom_outward'] || [];
-    outwardCollection.forEach((item) => {
-      if (String(item.fileId) === String(file.id) || item.fileRefNo === file.fileRefNo) {
-        item.fileName = trimmed;
-      }
-    });
-    mockAdapter.persistStore('fileroom_outward');
-
-    this.logActivity({
+    recordActivity({
       action: 'FILE_RENAMED',
-      fileRefNo: file.fileRefNo,
+      fileRefNo: found.file.fileRefNo,
       fileName: trimmed,
       actor: 'File Room Custodian',
-      department: file.ownerDepartment,
+      department: found.file.ownerDepartment,
       details: `Renamed from "${oldName}" to "${trimmed}".`,
     });
-
-    return createSuccessResponse(file);
+    return createSuccessResponse(saved.data);
   },
 
   async deleteFile(id) {
-    ensureStores();
-    return apiClient.delete(`/api/v1/fileroom/files/${id}`);
+    const found = await findFile(id);
+    if (found.error) return createErrorResponse(found.error);
+    return deleteRow(REGISTER, found.file.id, 'file');
   },
 
   // ==========================================================================
   // 2. INWARD COURIER / DEPOSIT REGISTER
   // ==========================================================================
 
-  async getInwardRegister(params = {}) {
-    return apiClient.get('/api/v1/fileroom/inward', { params });
+  async getInwardRegister() {
+    const res = await listRows(REGISTER, isInward, 'inward register');
+    if (!res.success) return res;
+    const rows = [...res.data].sort(byNewest('inwardDate'));
+    return createSuccessResponse(rows, { total: rows.length });
   },
 
   async logInward(inwardData = {}) {
-    ensureStores();
-    const validation = validateRequired(inwardData, [
-      'fileName',
-      'receivedFrom',
-      'department',
-      'receivedByCustodian',
-    ]);
-    if (!validation.valid) {
-      return createErrorResponse(validation.errors);
-    }
-    const payload = {
+    const validation = validateRequired(inwardData, ['fileName', 'receivedFrom', 'department', 'receivedByCustodian']);
+    if (!validation.valid) return createErrorResponse(validation.errors);
+
+    const row = {
       ...inwardData,
+      id: generateUniqueId('INW'),
+      recordKind: INWARD_KIND,
       inwardDate: inwardData.inwardDate || new Date().toISOString(),
       documentCount: Number(inwardData.documentCount) || 1,
       physicalCondition: inwardData.physicalCondition || 'Good',
     };
-    const res = await apiClient.post('/api/v1/fileroom/inward', payload);
+    const res = await saveRow(REGISTER, row, 'inward deposit');
     if (res.success) {
-      this.logActivity({
+      recordActivity({
         action: 'INWARD_DEPOSIT',
-        fileRefNo: res.data.fileRefNo || 'INW-NEW',
+        fileRefNo: res.data.fileRefNo || res.data.id,
         fileName: res.data.fileName,
         actor: res.data.receivedByCustodian,
         department: res.data.department,
@@ -373,126 +297,156 @@ export const fileRoomService = {
   // 3. OUTWARD CHECKOUT & BORROWING WORKFLOW
   // ==========================================================================
 
-  async getOutwardRegister(params = {}) {
-    ensureStores();
-    return apiClient.get('/api/v1/fileroom/outward', { params });
+  async getOutwardRegister() {
+    const res = await listRows(ISSUES, () => true, 'checkout register');
+    if (!res.success) return res;
+    const rows = [...res.data].sort(byNewest('issueDate'));
+    return createSuccessResponse(rows, { total: rows.length });
   },
 
-  /**
-   * Initiates checkout request with confidentiality, returnable status, and acknowledgement attachment.
-   */
+  /** Issue a file to a borrower (returnable) or dispatch it permanently (non-returnable). */
   async requestCheckout(data = {}) {
-    ensureStores();
     const checkoutData = {
       ...data,
       requestedById: data.requestedById || data.borrowerId || data.requestedByName || 'STAFF-001',
       requestedByName: data.requestedByName || data.borrowerName,
     };
-    const validation = validateRequired(checkoutData, [
-      'fileId',
-      'requestedById',
-      'requestedByName',
-      'purpose',
-    ]);
-    if (!validation.valid) {
-      return createErrorResponse(validation.errors);
+    const validation = validateRequired(checkoutData, ['fileId', 'requestedById', 'requestedByName', 'purpose']);
+    if (!validation.valid) return createErrorResponse(validation.errors);
+
+    const found = await findFile(data.fileId);
+    if (found.error) return createErrorResponse(found.error);
+    if (found.file.currentLocationStatus !== 'In File Room') {
+      return createErrorResponse(`File ${found.file.fileRefNo} is not in the File Room (${found.file.currentLocationStatus}).`);
+    }
+    if (
+      found.file.confidentiality === CONFIDENTIALITY_TIERS.STRICTLY_CONFIDENTIAL
+      && data.approvalRole !== 'director'
+      && data.approvalRole !== 'superadmin'
+    ) {
+      return createErrorResponse('Strictly Confidential files require explicit Managing Director (MD) sign-off before release.');
     }
 
     const isNonReturnable = data.isReturnable === 'Non-Returnable' || data.isReturnable === false;
-    const checkoutPayload = {
-      ...data,
+    const now = new Date().toISOString();
+    const issue = {
+      id: generateUniqueId('ISS-FILE'),
+      fileId: found.file.id,
+      fileRefNo: found.file.fileRefNo,
+      fileName: found.file.fileName,
+      category: found.file.category,
+      confidentiality: found.file.confidentiality,
+      requestedById: checkoutData.requestedById,
+      requestedByName: checkoutData.requestedByName,
+      department: data.department || found.file.ownerDepartment,
+      purpose: data.purpose,
+      issueDate: today(),
+      expectedReturnDate: isNonReturnable ? null : data.expectedReturnDate || null,
+      actualReturnDate: null,
       isReturnable: isNonReturnable ? 'Non-Returnable' : 'Returnable',
       status: isNonReturnable ? 'Dispatched / Non-Returnable' : 'Issued',
-      expectedReturnDate: isNonReturnable ? null : data.expectedReturnDate,
       departmentHeadApprover: data.departmentHeadApprover || 'Department Head',
       departmentHeadApprovalStatus: data.departmentHeadApprovalStatus || 'Approved',
       acknowledgementAttachment: data.acknowledgementAttachment || null,
+      approvalRole: data.approvalRole || null,
+      createdAt: now,
     };
+    const savedIssue = await saveRow(ISSUES, issue, 'checkout');
+    if (!savedIssue.success) return savedIssue;
 
-    const res = await apiClient.post('/api/v1/fileroom/checkout', checkoutPayload);
-    if (res.success) {
-      // If non-returnable, update outward status accordingly
-      if (isNonReturnable && res.data?.issueRecord) {
-        res.data.issueRecord.status = 'Dispatched / Non-Returnable';
-        res.data.issueRecord.isReturnable = 'Non-Returnable';
-        res.data.issueRecord.expectedReturnDate = null;
-        res.data.issueRecord.acknowledgementAttachment = checkoutPayload.acknowledgementAttachment;
-        res.data.issueRecord.departmentHeadApprover = checkoutPayload.departmentHeadApprover;
-        res.data.issueRecord.departmentHeadApprovalStatus = checkoutPayload.departmentHeadApprovalStatus;
-        mockAdapter.persistStore('fileroom_outward');
+    const savedFile = await saveRow(
+      REGISTER,
+      {
+        ...found.file,
+        currentLocationStatus: isNonReturnable ? 'Dispatched / Non-Returnable' : 'Checked Out / Issued',
+        heldByUserId: isNonReturnable ? null : checkoutData.requestedById,
+        heldByUserName: isNonReturnable ? null : checkoutData.requestedByName,
+        heldByUserDept: isNonReturnable ? null : issue.department,
+        lastMovementDate: today(),
+        updatedAt: now,
+      },
+      'file',
+    );
 
-        const files = mockAdapter.stores['fileroom_files'] || [];
-        const fileObj = files.find((f) => String(f.id) === String(data.fileId));
-        if (fileObj) {
-          fileObj.currentLocationStatus = 'Dispatched / Non-Returnable';
-          mockAdapter.persistStore('fileroom_files');
-        }
-      } else if (res.data?.issueRecord) {
-        res.data.issueRecord.isReturnable = 'Returnable';
-        res.data.issueRecord.acknowledgementAttachment = checkoutPayload.acknowledgementAttachment;
-        res.data.issueRecord.departmentHeadApprover = checkoutPayload.departmentHeadApprover;
-        res.data.issueRecord.departmentHeadApprovalStatus = checkoutPayload.departmentHeadApprovalStatus;
-        mockAdapter.persistStore('fileroom_outward');
-      }
-
-      this.logActivity({
-        action: 'FILE_CHECKOUT',
-        fileRefNo: res.data.file?.fileRefNo || 'ISS-FILE',
-        fileName: res.data.file?.fileName || 'Physical File',
-        actor: data.requestedByName,
-        department: data.department || res.data.file?.ownerDepartment,
-        details: isNonReturnable
-          ? `Dispatched as Non-Returnable permanent issue to ${data.requestedByName}.`
-          : `Issued to ${data.requestedByName}. Due: ${data.expectedReturnDate || '7 Days'}.`,
-      });
-    }
-    return res;
-  },
-
-  /**
-   * Processes file return, condition check, and restores archive status.
-   */
-  async returnPhysicalFile(issueId, data = {}) {
-    ensureStores();
-    const res = await apiClient.post(`/api/v1/fileroom/return/${issueId}`, data);
-    if (res.success) {
-      this.logActivity({
-        action: 'FILE_RETURNED',
-        fileRefNo: res.data.file?.fileRefNo || 'RET-FILE',
-        fileName: res.data.file?.fileName || 'Physical File',
-        actor: data.returnedBy || 'Borrowing Staff',
-        department: res.data.file?.ownerDepartment,
-        details: `Restored to archive. Condition: ${data.returnCondition || 'Good'}.`,
-      });
-    }
-    return res;
-  },
-
-  /**
-   * Evaluates all active issues for overdue status.
-   */
-  async checkOverdueFiles() {
-    ensureStores();
-    const res = await this.getOutwardRegister();
-    if (!res.success || !Array.isArray(res.data)) return res;
-
-    const today = new Date().toISOString().split('T')[0];
-    const overdueIssues = res.data.filter((issue) => {
-      // Non-returnable files cannot be overdue
-      if (issue.isReturnable === 'Non-Returnable' || issue.status === 'Dispatched / Non-Returnable') {
-        return false;
-      }
-      const isPastDue = Boolean(
-        issue.expectedReturnDate &&
-        issue.expectedReturnDate < today &&
-        !issue.actualReturnDate
-      );
-      if (issue.status === 'Issued' && isPastDue) {
-        issue.status = 'Overdue';
-      }
-      return issue.status === 'Overdue' || isPastDue;
+    recordActivity({
+      action: 'FILE_CHECKOUT',
+      fileRefNo: found.file.fileRefNo,
+      fileName: found.file.fileName,
+      actor: checkoutData.requestedByName,
+      recipientName: checkoutData.requestedByName,
+      department: issue.department,
+      movementPath: `${found.file.storageLocation?.rackNo || 'Archive'}, ${found.file.storageLocation?.shelfNo || 'Shelf'} → ${issue.department}`,
+      details: isNonReturnable
+        ? `Dispatched as Non-Returnable permanent issue to ${checkoutData.requestedByName}.`
+        : `Issued to ${checkoutData.requestedByName}. Due: ${data.expectedReturnDate || '7 Days'}.`,
     });
+    return createSuccessResponse({ issueRecord: savedIssue.data, file: savedFile.success ? savedFile.data : found.file });
+  },
 
+  /** Record a return: the issue is closed and the file goes back to the archive. */
+  async returnPhysicalFile(issueId, data = {}) {
+    const issues = await listRows(ISSUES, () => true, 'checkout register');
+    if (!issues.success) return issues;
+    const issue = issues.data.find((row) => String(row.id) === String(issueId));
+    if (!issue) return createErrorResponse(`Checkout ${issueId} not found.`);
+    if (issue.actualReturnDate) return createErrorResponse(`${issue.fileRefNo} was already returned.`);
+
+    const now = new Date().toISOString();
+    const savedIssue = await saveRow(
+      ISSUES,
+      {
+        ...issue,
+        status: 'Returned',
+        actualReturnDate: data.actualReturnDate || now,
+        returnCondition: data.returnCondition || 'Good',
+        custodianInspectionNotes: data.custodianInspectionNotes || '',
+        updatedAt: now,
+      },
+      'checkout',
+    );
+    if (!savedIssue.success) return savedIssue;
+
+    const found = await findFile(issue.fileId || issue.fileRefNo);
+    let savedFile = null;
+    if (!found.error) {
+      const restored = await saveRow(
+        REGISTER,
+        {
+          ...found.file,
+          currentLocationStatus: 'In File Room',
+          heldByUserId: null,
+          heldByUserName: null,
+          heldByUserDept: null,
+          lastMovementDate: today(),
+          updatedAt: now,
+        },
+        'file',
+      );
+      savedFile = restored.success ? restored.data : null;
+    }
+
+    recordActivity({
+      action: 'FILE_RETURNED',
+      fileRefNo: issue.fileRefNo,
+      fileName: issue.fileName,
+      actor: data.returnedBy || 'File Room Custodian',
+      recipientName: issue.requestedByName || 'File Room Custodian',
+      department: issue.department,
+      movementPath: `${issue.department} → File Room Archive`,
+      details: `Restored to archive. Condition: ${data.returnCondition || 'Good'}.`,
+    });
+    return createSuccessResponse({ issue: savedIssue.data, file: savedFile });
+  },
+
+  /** Active checkouts past their expected return date. */
+  async checkOverdueFiles() {
+    const res = await this.getOutwardRegister();
+    if (!res.success) return res;
+    const today0 = today();
+    const overdueIssues = res.data
+      .filter((issue) => !(issue.isReturnable === 'Non-Returnable' || issue.status === 'Dispatched / Non-Returnable'))
+      .filter((issue) => !issue.actualReturnDate && issue.expectedReturnDate && issue.expectedReturnDate < today0)
+      .map((issue) => ({ ...issue, status: 'Overdue' }));
     return createSuccessResponse(overdueIssues, { total: overdueIssues.length });
   },
 
@@ -501,8 +455,9 @@ export const fileRoomService = {
   // ==========================================================================
 
   async getAccessRequests(params = {}) {
-    ensureStores();
-    let requests = mockAdapter.stores['fileroom_access_requests'] || [];
+    const res = await listRows(REQUISITIONS, () => true, 'access requisitions');
+    if (!res.success) return res;
+    let requests = [...res.data].sort(byNewest('requestDate'));
     if (params.status && params.status !== 'ALL') {
       requests = requests.filter((r) => r.status === params.status);
     }
@@ -513,28 +468,20 @@ export const fileRoomService = {
           r.fileName?.toLowerCase().includes(q) ||
           r.fileRefNo?.toLowerCase().includes(q) ||
           r.requestedByName?.toLowerCase().includes(q) ||
-          r.department?.toLowerCase().includes(q)
+          r.department?.toLowerCase().includes(q),
       );
     }
     return createSuccessResponse(requests, { total: requests.length });
   },
 
   async createAccessRequest(requestData = {}) {
-    ensureStores();
-    const validation = validateRequired(requestData, [
-      'fileRefNo',
-      'fileName',
-      'requestedByName',
-      'department',
-      'purpose',
-    ]);
-    if (!validation.valid) {
-      return createErrorResponse(validation.errors);
-    }
+    const validation = validateRequired(requestData, ['fileRefNo', 'fileName', 'requestedByName', 'department', 'purpose']);
+    if (!validation.valid) return createErrorResponse(validation.errors);
 
-    const newRequest = {
-      id: `REQ-FLR-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
-      fileId: requestData.fileId || `FILE-${Math.floor(100 + Math.random() * 900)}`,
+    const headerStatus = requestData.departmentHeadApprovalStatus || 'Pending Dept Head';
+    const row = {
+      id: generateUniqueId('REQ-FLR'),
+      fileId: requestData.fileId || null,
       fileRefNo: requestData.fileRefNo,
       fileName: requestData.fileName,
       category: requestData.category || 'General Administration',
@@ -543,58 +490,51 @@ export const fileRoomService = {
       requestedByName: requestData.requestedByName,
       department: requestData.department,
       departmentHeadApprover: requestData.departmentHeadApprover || 'Department Head',
-      departmentHeadApprovalStatus: requestData.departmentHeadApprovalStatus || 'Pending Dept Head',
+      departmentHeadApprovalStatus: headerStatus,
       purpose: requestData.purpose,
-      requestDate: requestData.requestDate || new Date().toISOString().split('T')[0],
-      status: requestData.status || (requestData.departmentHeadApprovalStatus === 'Approved' ? 'Pending Approval' : 'Pending Dept Head'),
-      approvalRequired: requestData.approvalRequired || (requestData.confidentiality?.includes('MD') ? 'Managing Director' : 'Joint Director'),
+      requestDate: requestData.requestDate || today(),
+      status: requestData.status || (headerStatus === 'Approved' ? 'Pending Approval' : 'Pending Dept Head'),
+      approvalRequired: requestData.approvalRequired
+        || (String(requestData.confidentiality || '').includes('MD') ? 'Managing Director' : 'Joint Director'),
       approvedBy: null,
       approvalTimestamp: null,
       isReturnable: requestData.isReturnable || 'Returnable',
       createdAt: new Date().toISOString(),
     };
-
-    mockAdapter.stores['fileroom_access_requests'].unshift(newRequest);
-    mockAdapter.persistStore('fileroom_access_requests');
-
-    this.logActivity({
-      action: 'REQUISITION_RAISED',
-      fileRefNo: newRequest.fileRefNo,
-      fileName: newRequest.fileName,
-      actor: newRequest.requestedByName,
-      department: newRequest.department,
-      details: `Requisition submitted. Routed to Dept Head: ${newRequest.departmentHeadApprover}.`,
-    });
-
-    return createSuccessResponse(newRequest);
+    const res = await saveRow(REQUISITIONS, row, 'access requisition');
+    if (res.success) {
+      recordActivity({
+        action: 'REQUISITION_RAISED',
+        fileRefNo: res.data.fileRefNo,
+        fileName: res.data.fileName,
+        actor: res.data.requestedByName,
+        department: res.data.department,
+        details: `Requisition submitted. Routed to Dept Head: ${res.data.departmentHeadApprover}.`,
+      });
+    }
+    return res;
   },
 
+  /** Apply a decision (Dept Head or MD / custodian stage) to a requisition. */
   async updateAccessRequest(id, updateData = {}) {
-    ensureStores();
-    const requests = mockAdapter.stores['fileroom_access_requests'] || [];
-    const index = requests.findIndex((r) => String(r.id) === String(id));
-    if (index === -1) {
-      return createErrorResponse(`Access request ${id} not found.`);
+    const listed = await listRows(REQUISITIONS, () => true, 'access requisitions');
+    if (!listed.success) return listed;
+    const existing = listed.data.find((r) => String(r.id) === String(id));
+    if (!existing) return createErrorResponse(`Access request ${id} not found.`);
+
+    const updated = { ...existing, ...updateData, id: existing.id, updatedAt: new Date().toISOString() };
+    const res = await saveRow(REQUISITIONS, updated, 'access requisition');
+    if (res.success) {
+      recordActivity({
+        action: res.data.status === 'Approved' ? 'REQUISITION_APPROVED' : 'REQUISITION_UPDATED',
+        fileRefNo: res.data.fileRefNo,
+        fileName: res.data.fileName,
+        actor: updateData.approvedBy || 'Authorizing Officer',
+        department: res.data.department,
+        details: `Requisition state updated to ${res.data.status}.`,
+      });
     }
-
-    const updated = {
-      ...requests[index],
-      ...updateData,
-      updatedAt: new Date().toISOString(),
-    };
-    requests[index] = updated;
-    mockAdapter.persistStore('fileroom_access_requests');
-
-    this.logActivity({
-      action: updated.status === 'Approved' ? 'REQUISITION_APPROVED' : 'REQUISITION_UPDATED',
-      fileRefNo: updated.fileRefNo,
-      fileName: updated.fileName,
-      actor: updateData.approvedBy || 'Authorizing Officer',
-      department: updated.department,
-      details: `Requisition state updated to ${updated.status}.`,
-    });
-
-    return createSuccessResponse(updated);
+    return res;
   },
 
   // ==========================================================================
@@ -602,8 +542,9 @@ export const fileRoomService = {
   // ==========================================================================
 
   async getDisposals(params = {}) {
-    ensureStores();
-    let disposals = mockAdapter.stores['fileroom_disposals'] || [];
+    const res = await listRows(DISPOSALS, () => true, 'disposals');
+    if (!res.success) return res;
+    let disposals = [...res.data].sort(byNewest('disposalDate'));
     if (params.status && params.status !== 'ALL') {
       disposals = disposals.filter((d) => d.status === params.status);
     }
@@ -614,20 +555,20 @@ export const fileRoomService = {
           d.fileName?.toLowerCase().includes(q) ||
           d.fileRefNo?.toLowerCase().includes(q) ||
           d.certificateNumber?.toLowerCase().includes(q) ||
-          d.disposalMethod?.toLowerCase().includes(q)
+          d.disposalMethod?.toLowerCase().includes(q),
       );
     }
     return createSuccessResponse(disposals, { total: disposals.length });
   },
 
+  /** Dispose of a file and issue its certificate. Permanent archival needs MD authorization. */
   async scheduleDisposal(disposalData = {}) {
-    ensureStores();
     const payload = { ...disposalData };
+    let targetFile = null;
     if (payload.fileId || payload.fileRefNo) {
-      const targetFile = (mockAdapter.stores['fileroom_files'] || []).find(
-        (f) => (payload.fileId && String(f.id) === String(payload.fileId)) || (payload.fileRefNo && f.fileRefNo === payload.fileRefNo)
-      );
-      if (targetFile) {
+      const found = await findFile(payload.fileId || payload.fileRefNo);
+      if (!found.error) {
+        targetFile = found.file;
         if (!payload.fileRefNo) payload.fileRefNo = targetFile.fileRefNo;
         if (!payload.fileName) payload.fileName = targetFile.fileName;
         if (!payload.category) payload.category = targetFile.category;
@@ -646,30 +587,22 @@ export const fileRoomService = {
       }
     }
 
-    const validation = validateRequired(payload, [
-      'fileRefNo',
-      'fileName',
-      'disposalMethod',
-      'authorizedBy',
-      'boardResolutionNo',
-    ]);
-    if (!validation.valid) {
-      return createErrorResponse(validation.errors);
-    }
+    const validation = validateRequired(payload, ['fileRefNo', 'fileName', 'disposalMethod', 'authorizedBy', 'boardResolutionNo']);
+    if (!validation.valid) return createErrorResponse(validation.errors);
 
-    const certSeq = Math.floor(100 + Math.random() * 900);
     const certYear = new Date().getFullYear();
-    const newDisposal = {
-      id: `DISP-${certYear}-${certSeq}`,
-      fileId: payload.fileId || `FILE-DISP-${certSeq}`,
+    const certSeq = Math.floor(100000 + Math.random() * 900000);
+    const row = {
+      id: generateUniqueId('DISP'),
+      fileId: targetFile?.id || payload.fileId || null,
       fileRefNo: payload.fileRefNo,
       fileName: payload.fileName,
       category: payload.category || 'General Administrative Records',
       ownerDepartment: payload.ownerDepartment || 'General Administration',
       retentionRule: payload.retentionRule || 'Archival Period Expired',
-      disposalMethod: payload.disposalMethod, // Shredding, Incineration, Digital Archival Only, Secure Destruction
-      scheduledDate: payload.scheduledDate || new Date().toISOString().split('T')[0],
-      disposalDate: payload.disposalDate || new Date().toISOString().split('T')[0],
+      disposalMethod: payload.disposalMethod,
+      scheduledDate: payload.scheduledDate || today(),
+      disposalDate: payload.disposalDate || today(),
       boardResolutionNo: payload.boardResolutionNo,
       authorizedBy: payload.authorizedBy,
       witnesses: payload.witnesses || 'K. Rajendran (Custodian)',
@@ -678,45 +611,38 @@ export const fileRoomService = {
       remarks: payload.remarks || 'Archival disposal executed according to statutory retention schedule.',
       createdAt: new Date().toISOString(),
     };
+    const res = await saveRow(DISPOSALS, row, 'disposal');
+    if (!res.success) return res;
 
-    mockAdapter.stores['fileroom_disposals'].unshift(newDisposal);
-    mockAdapter.persistStore('fileroom_disposals');
-
-    // Update corresponding file status in fileroom_files
-    const files = mockAdapter.stores['fileroom_files'] || [];
-    const targetFile = files.find(
-      (f) => String(f.id) === String(newDisposal.fileId) || f.fileRefNo === newDisposal.fileRefNo
-    );
     if (targetFile) {
-      targetFile.currentLocationStatus =
-        newDisposal.disposalMethod === 'Digital Archival Only'
-          ? 'Digitally Archived'
-          : 'Disposed / Destroyed';
-      targetFile.lastMovementDate = newDisposal.disposalDate;
-      mockAdapter.persistStore('fileroom_files');
+      await saveRow(
+        REGISTER,
+        {
+          ...targetFile,
+          currentLocationStatus: row.disposalMethod === 'Digital Archival Only' ? 'Digitally Archived' : 'Disposed / Destroyed',
+          lastMovementDate: row.disposalDate,
+          updatedAt: new Date().toISOString(),
+        },
+        'file',
+      );
     }
 
-    this.logActivity({
+    recordActivity({
       action: 'DISPOSAL_CERTIFIED',
-      fileRefNo: newDisposal.fileRefNo,
-      fileName: newDisposal.fileName,
-      actor: newDisposal.authorizedBy,
-      department: newDisposal.ownerDepartment,
-      details: `Disposal Certificate ${newDisposal.certificateNumber} generated via ${newDisposal.disposalMethod}. Resolution: ${newDisposal.boardResolutionNo}.`,
+      fileRefNo: row.fileRefNo,
+      fileName: row.fileName,
+      actor: row.authorizedBy,
+      department: row.ownerDepartment,
+      details: `Disposal Certificate ${row.certificateNumber} generated via ${row.disposalMethod}. Resolution: ${row.boardResolutionNo}.`,
     });
-
-    return createSuccessResponse(newDisposal);
+    return res;
   },
 
   async getDisposalCertificate(disposalId) {
-    ensureStores();
-    const disposals = mockAdapter.stores['fileroom_disposals'] || [];
-    const item = disposals.find(
-      (d) => String(d.id) === String(disposalId) || d.certificateNumber === disposalId
-    );
-    if (!item) {
-      return createErrorResponse(`Disposal certificate ${disposalId} not found.`);
-    }
+    const listed = await listRows(DISPOSALS, () => true, 'disposals');
+    if (!listed.success) return listed;
+    const item = listed.data.find((d) => String(d.id) === String(disposalId) || d.certificateNumber === disposalId);
+    if (!item) return createErrorResponse(`Disposal certificate ${disposalId} not found.`);
     return createSuccessResponse(item);
   },
 
@@ -725,8 +651,9 @@ export const fileRoomService = {
   // ==========================================================================
 
   async getActivities(params = {}) {
-    ensureStores();
-    let activities = mockAdapter.stores['fileroom_activities'] || [];
+    const res = await listRows(ACTIVITIES, () => true, 'movement log');
+    if (!res.success) return res;
+    let activities = [...res.data].sort(byNewest('timestamp'));
     if (params.action && params.action !== 'ALL') {
       activities = activities.filter((a) => a.action === params.action);
     }
@@ -748,29 +675,14 @@ export const fileRoomService = {
           a.fileName?.toLowerCase().includes(q) ||
           a.fileRefNo?.toLowerCase().includes(q) ||
           a.actor?.toLowerCase().includes(q) ||
-          a.details?.toLowerCase().includes(q)
+          a.details?.toLowerCase().includes(q),
       );
     }
     return createSuccessResponse(activities, { total: activities.length });
   },
 
   logActivity(activityData = {}) {
-    ensureStores();
-    const newActivity = {
-      id: `ACT-FLR-${Date.now()}-${Math.floor(10 + Math.random() * 90)}`,
-      timestamp: new Date().toISOString(),
-      action: activityData.action || 'FILE_OPERATION',
-      fileRefNo: activityData.fileRefNo || 'GENERAL',
-      fileName: activityData.fileName || 'Archive Record',
-      actor: activityData.actor || 'Custodian',
-      department: activityData.department || 'Administration',
-      details: activityData.details || '',
-    };
-    if (mockAdapter.stores['fileroom_activities']) {
-      mockAdapter.stores['fileroom_activities'].unshift(newActivity);
-      mockAdapter.persistStore('fileroom_activities');
-    }
-    return newActivity;
+    return recordActivity(activityData);
   },
 
   // ==========================================================================
@@ -778,31 +690,24 @@ export const fileRoomService = {
   // ==========================================================================
 
   async getFileRoomStats() {
-    ensureStores();
     const [filesRes, outwardRes, disposalsRes] = await Promise.all([
       this.getFiles(),
       this.getOutwardRegister(),
       this.getDisposals(),
     ]);
+    if (!filesRes.success) return filesRes;
 
     const files = filesRes.data || [];
     const outward = outwardRes.data || [];
     const disposals = disposalsRes.data || [];
 
-    const totalFiles = files.length;
-    const checkedOutFiles = files.filter((f) => f.currentLocationStatus === 'Checked Out / Issued').length;
-    const availableFiles = files.filter((f) => f.currentLocationStatus === 'In File Room').length;
-    const strictlyConfidentialCount = files.filter((f) => f.confidentiality === CONFIDENTIALITY_TIERS.STRICTLY_CONFIDENTIAL).length;
-    const overdueCount = outward.filter((o) => o.status === 'Overdue').length;
-    const totalDisposals = disposals.length;
-
     return createSuccessResponse({
-      totalFiles,
-      availableFiles,
-      checkedOutFiles,
-      strictlyConfidentialCount,
-      overdueCount,
-      totalDisposals,
+      totalFiles: files.length,
+      availableFiles: files.filter((f) => f.currentLocationStatus === 'In File Room').length,
+      checkedOutFiles: files.filter((f) => f.currentLocationStatus === 'Checked Out / Issued').length,
+      strictlyConfidentialCount: files.filter((f) => f.confidentiality === CONFIDENTIALITY_TIERS.STRICTLY_CONFIDENTIAL).length,
+      overdueCount: outward.filter((o) => !o.actualReturnDate && o.expectedReturnDate && o.expectedReturnDate < today() && o.isReturnable !== 'Non-Returnable').length,
+      totalDisposals: disposals.length,
     });
   },
 };

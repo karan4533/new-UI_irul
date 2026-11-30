@@ -93,7 +93,7 @@ const STUDENT_NOC_DEPARTMENTS = [
 
 function StaffRelievingWorkspaceInner({ roleOverride = null }) {
     const live = isLiveApiEnabled()
-    const { role: authRole, email: authEmail, name: authName } = useAuth()
+    const { role: authRole, email: authEmail, name: authName, user } = useAuth()
     const activeRole = (roleOverride || authRole || 'teacher').toLowerCase().replace(/[-_\s]/g, '')
     const roleLabel = getProfileLabel(roleOverride || authRole || 'teacher')
 
@@ -163,6 +163,11 @@ function StaffRelievingWorkspaceInner({ roleOverride = null }) {
     const [tcRequests, setTcRequests] = useState(() => (isLiveApiEnabled() ? [] : getAllTcRequests()))
     const [tcLoading, setTcLoading] = useState(isLiveApiEnabled())
     const [tcError, setTcError] = useState('')
+    // Student TC clearance needs the tc.read permission; roles without it (e.g. Camera Room) get the staff view only.
+    const grantedPermissions = Array.isArray(user?.permissions) ? user.permissions : []
+    const canUseTc = !live || grantedPermissions.length === 0 || grantedPermissions.includes('tc.read')
+    // Relieving applications and NOC sign-offs are saved to HR exits, which needs hr.write (HR-only).
+    const canManageExits = !live || grantedPermissions.length === 0 || grantedPermissions.includes('hr.write')
 
     const refreshTcRequests = useCallback(async () => {
         if (!isLiveApiEnabled()) {
@@ -182,7 +187,7 @@ function StaffRelievingWorkspaceInner({ roleOverride = null }) {
     }, [])
 
     useEffect(() => {
-        if (!live) return undefined
+        if (!live || !canUseTc) return undefined
         let cancelled = false
         listTcRequests().then((res) => {
             if (cancelled) return
@@ -198,7 +203,7 @@ function StaffRelievingWorkspaceInner({ roleOverride = null }) {
         return () => {
             cancelled = true
         }
-    }, [live])
+    }, [live, canUseTc])
     const [tcSearch, setTcSearch] = useState('')
     const [tcStatusFilter, setTcStatusFilter] = useState('All')
     const [selectedTcForClearance, setSelectedTcForClearance] = useState(null)
@@ -502,6 +507,7 @@ function StaffRelievingWorkspaceInner({ roleOverride = null }) {
                         <Briefcase size={14} />
                         <span>Staff Relieving</span>
                     </button>
+                    {canUseTc && (
                     <button
                         type='button'
                         onClick={() => setViewMode('student_tc')}
@@ -517,6 +523,7 @@ function StaffRelievingWorkspaceInner({ roleOverride = null }) {
                             {tcRequests.length}
                         </span>
                     </button>
+                    )}
                 </div>
             </div>
 
@@ -615,6 +622,10 @@ function StaffRelievingWorkspaceInner({ roleOverride = null }) {
                                                 </div>
                                             </div>
                                         )}
+                                    </div>
+                                ) : !canManageExits ? (
+                                    <div className='rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs text-slate-600'>
+                                        Relieving applications are initiated by HR. No active relieving request is on file for your account.
                                     </div>
                                 ) : (
                                     <form onSubmit={handleSubmitApplication} className='space-y-4 text-xs'>
@@ -768,7 +779,7 @@ function StaffRelievingWorkspaceInner({ roleOverride = null }) {
                                                 </div>
 
                                                 <div className='flex items-center gap-2 shrink-0'>
-                                                    {existingExit && (
+                                                    {existingExit && canManageExits && (
                                                         <button
                                                             type='button'
                                                             onClick={() => handleToggleStaffClearance(step.key)}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, CheckCircle2, XCircle } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'react-toastify'
@@ -16,7 +16,6 @@ import {
     formatAmount,
     getApprovalRequestById,
     ROUTE_BASE,
-    updateApprovalRequestStatus,
 } from './approvalsData'
 
 const Field = ({ label, value }) => (
@@ -41,30 +40,7 @@ const ViewApproval = () => {
     const [validationMessage, setValidationMessage] = useState('')
     const [confirmationMessage, setConfirmationMessage] = useState('')
     const [loading, setLoading] = useState(Boolean(live))
-
-    useEffect(() => {
-        if (!isLiveApiEnabled()) {
-            const local = getApprovalRequestById(id)
-            setRequest(local)
-            setRemarks(local?.superAdminRemarks ?? '')
-            setLoading(false)
-            return
-        }
-        let cancelled = false
-        ;(async () => {
-            setLoading(true)
-            const res = await getApproval(id)
-            if (cancelled) return
-            setLoading(false)
-            if (!res.success) {
-                setRequest(null)
-                return
-            }
-            setRequest(res.data)
-            setRemarks('')
-        })()
-        return () => { cancelled = true }
-    }, [id])
+    const [loadError, setLoadError] = useState('')
 
     const loadDetail = useCallback(async () => {
         if (!live) {
@@ -75,7 +51,7 @@ const ViewApproval = () => {
         }
         setLoading(true)
         setLoadError('')
-        const res = await getApprovalDetail(id)
+        const res = await getApproval(id)
         if (!res.success) {
             setRequest(null)
             setLoadError(res.error || 'Approval request not found.')
@@ -88,7 +64,8 @@ const ViewApproval = () => {
     }, [id, live])
 
     useEffect(() => {
-        loadDetail()
+        const timer = setTimeout(() => { loadDetail() }, 0)
+        return () => clearTimeout(timer)
     }, [loadDetail])
 
     const timeline = useMemo(() => {
@@ -144,39 +121,24 @@ const ViewApproval = () => {
     }
 
     const confirmDecision = async () => {
-        if (isLiveApiEnabled()) {
-            setSaving(true)
-            const res = await decideApproval(id, {
-                decision: pendingDecision,
-                comment: remarks.trim() || null,
-            })
-            setSaving(false)
-            if (!res.success) {
-                setValidationMessage(typeof res.error === 'string' ? res.error : 'Decision failed.')
-                setPendingDecision('')
-                return
-            }
-            setRequest(res.data)
-            setConfirmationMessage(`Request was ${pendingDecision.toLowerCase()}.`)
+        if (!live) return
+        setSaving(true)
+        const res = await decideApproval(id, {
+            decision: pendingDecision,
+            comment: remarks.trim() || null,
+        })
+        setSaving(false)
+        if (!res.success) {
+            const message = typeof res.error === 'string' ? res.error : 'Could not record decision on the server.'
+            setValidationMessage(message)
+            toast.error(message)
             setPendingDecision('')
             return
         }
-        const updated = updateApprovalRequestStatus(id, pendingDecision, remarks.trim())
-        if (updated) {
-            setRequest(updated)
-            setConfirmationMessage(`Request ${updated.requestId} was ${pendingDecision.toLowerCase()}.`)
-        }
-        setPendingDecision('')
-        if (!res.success) {
-            toast.error(res.error || 'Could not record decision on the server.')
-            return
-        }
-        setRequest({
-            ...res.data,
-            superAdminRemarks: remarks.trim(),
-        })
-        setConfirmationMessage(`Request ${res.data?.requestId || request.requestId} was ${pendingDecision.toLowerCase()} on the server.`)
+        setRequest({ ...res.data, superAdminRemarks: remarks.trim() })
+        setConfirmationMessage(`Request ${res.data?.requestId || request?.requestId || ''} was ${pendingDecision.toLowerCase()} on the server.`.replace('  ', ' '))
         toast.success(`Request ${pendingDecision.toLowerCase()} successfully.`)
+        setPendingDecision('')
     }
 
     if (!live) {

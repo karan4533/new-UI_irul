@@ -1,7 +1,10 @@
-import test from 'node:test';
+import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
+// Must come before the services import: installs the in-memory File Room ops fake.
+import { fileRoomLive } from '../../../services/__tests__/helpers/fileRoomLiveFake.js';
+
+const {
   mockAdapter,
   CONFIDENTIALITY_TIERS,
   CCTV_CAMERA_STATUS,
@@ -9,7 +12,13 @@ import {
   fileRoomService,
   cctvService,
   lostFoundService,
-} from '../../../services/index.js';
+} = await import('../../../services/index.js');
+
+// The File Room tests turn the live gate on; keep every other test in demo mode.
+afterEach(() => {
+  fileRoomLive.on = false;
+  fileRoomLive.reset();
+});
 
 // ============================================================================
 // MILESTONE 3: CORE INSTITUTIONAL WORKFLOW INTEGRATION TESTS
@@ -154,7 +163,8 @@ test('Milestone 3 - PRO: Statutory Compliance Calendar aggregation & Telemetry',
 });
 
 test('Milestone 3 - File Room: Registration with 4-Tier Coordinates & Classification', async () => {
-  mockAdapter.resetDatabase();
+  fileRoomLive.on = true;
+  fileRoomLive.reset();
 
   // 1. Register a General Academic Record File
   const regFileRes = await fileRoomService.registerFile({
@@ -201,7 +211,8 @@ test('Milestone 3 - File Room: Registration with 4-Tier Coordinates & Classifica
 });
 
 test('Milestone 3 - File Room: Strict MD Authorization & Checkout Security Gating', async () => {
-  mockAdapter.resetDatabase();
+  fileRoomLive.on = true;
+  fileRoomLive.reset();
 
   // 1. Register Strictly Confidential File
   const secretFile = await fileRoomService.registerFile({
@@ -258,7 +269,15 @@ test('Milestone 3 - File Room: Strict MD Authorization & Checkout Security Gatin
 });
 
 test('Milestone 3 - File Room: Inward Courier Logging & Overdue Loans', async () => {
-  mockAdapter.resetDatabase();
+  fileRoomLive.on = true;
+  fileRoomLive.reset();
+  await fileRoomService.registerFile({
+    fileRefNo: 'DPS/STATS/ANCHOR-01',
+    fileName: 'Stats Anchor File',
+    category: 'Legal, Land Deeds, Lease & Trust Documents',
+    ownerDepartment: 'Administration',
+    confidentiality: CONFIDENTIALITY_TIERS.STANDARD,
+  });
 
   // 1. Log Inward Courier Delivery
   const inwardRes = await fileRoomService.logInward({

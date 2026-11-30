@@ -15,6 +15,9 @@ import {
 } from 'lucide-react'
 import { DataTable, StatusBadge } from '../../Common/ui'
 import { cctvService } from '../../services/modules/cctvService'
+import { useAuth } from '../../context/AuthContext'
+import { demoValue, actorLabel } from '../../Common/liveDefaults'
+import { isLiveApiEnabled } from '../../services/api/tokenStore'
 
 const ZONES = [
     'All Zones',
@@ -24,6 +27,7 @@ const ZONES = [
     'Dining Hall & Cafeteria',
     'Hostel Blocks & Common Areas',
     'Transport Yard & Bus Bays',
+    'Multiple / Unspecified',
 ]
 
 const DEFECT_CATEGORIES = [
@@ -34,11 +38,15 @@ const DEFECT_CATEGORIES = [
     'PTZ Motor Stuck / Control Error',
     'Hard Disk S.M.A.R.T Warning',
     'NVR Channel Glitch / Video Loss',
+    'Other / Unclassified Fault',
 ]
 
 const SEVERITIES = ['Low', 'Medium', 'High', 'Critical']
 
 const CctvIssueRegister = () => {
+    const auth = useAuth()
+    const me = actorLabel(auth, 'Camera Room')
+    const [cameraOptions, setCameraOptions] = useState([])
     const [issues, setIssues] = useState([])
     const [loading, setLoading] = useState(true)
     const [searchQuery, setSearchQuery] = useState('')
@@ -54,12 +62,12 @@ const CctvIssueRegister = () => {
     const [form, setForm] = useState({
         date: new Date().toISOString().split('T')[0],
         zone: 'Campus Perimeter & Gates',
-        assetId: 'CAM-01',
-        assetName: 'Main Gate 1 & Perimeter Security Cabin',
+        assetId: demoValue('CAM-01'),
+        assetName: demoValue('Main Gate 1 & Perimeter Security Cabin'),
         defectCategory: 'Network Signal Drop / POE Failure',
         severity: 'Medium',
-        reportedBy: 'S. Selvakumar (Camera Room)',
-        assignedTechnician: 'K. Ramesh (IT Network Team)',
+        reportedBy: demoValue('S. Selvakumar (Camera Room)', me),
+        assignedTechnician: demoValue('K. Ramesh (IT Network Team)'),
         status: 'Open',
         notes: '',
     })
@@ -75,9 +83,12 @@ const CctvIssueRegister = () => {
     const loadData = async () => {
         setLoading(true)
         try {
-            const res = await cctvService.getIssues()
+            const [res, camRes] = await Promise.all([cctvService.getIssues(), cctvService.getCameras()])
             if (res.success && Array.isArray(res.data)) {
                 setIssues(res.data)
+            }
+            if (camRes.success && Array.isArray(camRes.data)) {
+                setCameraOptions(camRes.data)
             }
         } catch (err) {
             console.error('Failed to load CCTV issues:', err)
@@ -135,17 +146,17 @@ const CctvIssueRegister = () => {
                 setForm({
                     date: new Date().toISOString().split('T')[0],
                     zone: 'Campus Perimeter & Gates',
-                    assetId: 'CAM-01',
-                    assetName: 'Main Gate 1 & Perimeter Security Cabin',
+                    assetId: demoValue('CAM-01'),
+                    assetName: demoValue('Main Gate 1 & Perimeter Security Cabin'),
                     defectCategory: 'Network Signal Drop / POE Failure',
                     severity: 'Medium',
-                    reportedBy: 'S. Selvakumar (Camera Room)',
-                    assignedTechnician: 'K. Ramesh (IT Network Team)',
+                    reportedBy: demoValue('S. Selvakumar (Camera Room)', me),
+                    assignedTechnician: demoValue('K. Ramesh (IT Network Team)'),
                     status: 'Open',
                     notes: '',
                 })
             } else {
-                alert(`Error: ${res.error?.message || 'Failed to report defect'}`)
+                alert(`Error: ${typeof res.error === 'string' ? res.error : res.error?.message || 'Failed to report defect'}`)
             }
         } catch (err) {
             console.error('Error logging issue:', err)
@@ -158,7 +169,7 @@ const CctvIssueRegister = () => {
             status: issue.status === 'Open' ? 'In Progress' : 'Rectified',
             rectifiedDate: new Date().toISOString().split('T')[0],
             rectifiedTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
-            assignedTechnician: issue.assignedTechnician || 'K. Ramesh (IT Network Team)',
+            assignedTechnician: issue.assignedTechnician || demoValue('K. Ramesh (IT Network Team)'),
             notes: '',
         })
     }
@@ -175,7 +186,7 @@ const CctvIssueRegister = () => {
                 setFeedbackMessage(`Issue ${res.data.id} updated to status: ${res.data.status}`)
                 setTimeout(() => setFeedbackMessage(''), 4000)
             } else {
-                alert(`Error: ${res.error?.message || 'Failed to update issue'}`)
+                alert(`Error: ${typeof res.error === 'string' ? res.error : res.error?.message || 'Failed to update issue'}`)
             }
         } catch (err) {
             console.error('Error updating issue status:', err)
@@ -482,11 +493,26 @@ const CctvIssueRegister = () => {
                                     <label className='block text-xs font-semibold text-slate-700 mb-1'>Asset ID / Tag</label>
                                     <input
                                         type='text'
+                                        list='cctv-asset-options'
                                         value={form.assetId}
-                                        onChange={(e) => setForm({ ...form, assetId: e.target.value })}
+                                        onChange={(e) => {
+                                            const value = e.target.value
+                                            const match = cameraOptions.find((c) => c.id === value)
+                                            setForm((prev) => ({
+                                                ...prev,
+                                                assetId: value,
+                                                assetName: match && !prev.assetName ? `${match.name}${match.zone ? ` (${match.zone})` : ''}` : prev.assetName,
+                                                zone: match?.zone && ZONES.includes(match.zone) ? match.zone : prev.zone,
+                                            }))
+                                        }}
                                         placeholder='e.g. CAM-04 or NVR-1'
                                         className='w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:ring-2 focus:ring-teal-500 focus:outline-hidden font-mono'
                                     />
+                                    <datalist id='cctv-asset-options'>
+                                        {cameraOptions.map((c) => (
+                                            <option key={c.id} value={c.id}>{c.name}</option>
+                                        ))}
+                                    </datalist>
                                 </div>
                             </div>
 

@@ -10,6 +10,7 @@ import { mockAdapter } from '../api/mockAdapter.js';
 import { validateRequired } from '../models/index.js';
 import { createSuccessResponse, createErrorResponse } from '../api/responseEnvelope.js';
 import { isLiveApiEnabled } from '../api/tokenStore.js';
+import { createOpsResourceClient } from '../api/opsResourceClient.js';
 
 const LIVE_HANDOVERS_PATH = '/api/v1/ops/pro-erp-handovers';
 const LIVE_DAILY_UPDATES_PATH = '/api/v1/ops/pro-daily-updates';
@@ -110,6 +111,28 @@ const INITIAL_DAILY_UPDATES_SEED = [
     remarks: 'Buses 1 to 4 passed. Buses 5 to 8 slotted for physical brake testing on 18th.',
   },
 ];
+
+/**
+ * Demo mode: REST paths served by the mock adapter. Live mode: the same paths mapped onto FastAPI ops
+ * collections (saved one record at a time). ERP handovers / daily updates have dedicated live helpers below.
+ */
+const proApi = createOpsResourceClient({
+  prefix: '/api/v1/pro',
+  resources: {
+    correspondence: 'pro-correspondence',
+    affiliations: 'pro-affiliations',
+    permits: 'pro-permits',
+    inspections: 'pro-inspections',
+    challans: 'pro-challans',
+  },
+  idPrefixes: {
+    correspondence: 'CORR',
+    affiliations: 'AFF',
+    permits: 'PERMIT',
+    inspections: 'INSP',
+    challans: 'CHAL',
+  },
+});
 
 const ensureProStores = () => {
   if (mockAdapter && mockAdapter.stores) {
@@ -375,11 +398,11 @@ export const proService = {
   // ==========================================================================
 
   async getCorrespondence(params = {}) {
-    return apiClient.get('/api/v1/pro/correspondence', { params });
+    return proApi.get('/api/v1/pro/correspondence', { params });
   },
 
   async getCorrespondenceById(id) {
-    return apiClient.get(`/api/v1/pro/correspondence/${id}`);
+    return proApi.get(`/api/v1/pro/correspondence/${id}`);
   },
 
   async createCorrespondence(data) {
@@ -393,15 +416,15 @@ export const proService = {
     if (!validation.valid) {
       return createErrorResponse(validation.errors);
     }
-    return apiClient.post('/api/v1/pro/correspondence', data);
+    return proApi.post('/api/v1/pro/correspondence', data);
   },
 
   async updateCorrespondence(id, data) {
-    return apiClient.put(`/api/v1/pro/correspondence/${id}`, data);
+    return proApi.put(`/api/v1/pro/correspondence/${id}`, data);
   },
 
   async deleteCorrespondence(id) {
-    return apiClient.delete(`/api/v1/pro/correspondence/${id}`);
+    return proApi.delete(`/api/v1/pro/correspondence/${id}`);
   },
 
   // ==========================================================================
@@ -409,11 +432,11 @@ export const proService = {
   // ==========================================================================
 
   async getAffiliations(params = {}) {
-    return apiClient.get('/api/v1/pro/affiliations', { params });
+    return proApi.get('/api/v1/pro/affiliations', { params });
   },
 
   async getAffiliationById(id) {
-    return apiClient.get(`/api/v1/pro/affiliations/${id}`);
+    return proApi.get(`/api/v1/pro/affiliations/${id}`);
   },
 
   async createAffiliation(data) {
@@ -427,11 +450,11 @@ export const proService = {
     if (!validation.valid) {
       return createErrorResponse(validation.errors);
     }
-    return apiClient.post('/api/v1/pro/affiliations', data);
+    return proApi.post('/api/v1/pro/affiliations', data);
   },
 
   async updateAffiliation(id, data) {
-    return apiClient.put(`/api/v1/pro/affiliations/${id}`, data);
+    return proApi.put(`/api/v1/pro/affiliations/${id}`, data);
   },
 
   // ==========================================================================
@@ -439,11 +462,11 @@ export const proService = {
   // ==========================================================================
 
   async getPermits(params = {}) {
-    return apiClient.get('/api/v1/pro/permits', { params });
+    return proApi.get('/api/v1/pro/permits', { params });
   },
 
   async getPermitById(id) {
-    return apiClient.get(`/api/v1/pro/permits/${id}`);
+    return proApi.get(`/api/v1/pro/permits/${id}`);
   },
 
   async createPermit(data) {
@@ -457,15 +480,15 @@ export const proService = {
     if (!validation.valid) {
       return createErrorResponse(validation.errors);
     }
-    return apiClient.post('/api/v1/pro/permits', data);
+    return proApi.post('/api/v1/pro/permits', data);
   },
 
   async updatePermit(id, data) {
-    return apiClient.put(`/api/v1/pro/permits/${id}`, data);
+    return proApi.put(`/api/v1/pro/permits/${id}`, data);
   },
 
   async renewPermit(id, renewalData = {}) {
-    return apiClient.patch(`/api/v1/pro/permits/${id}`, {
+    return proApi.patch(`/api/v1/pro/permits/${id}`, {
       status: 'Renewal In-Progress',
       ...renewalData,
       lastRenewalInitiatedDate: new Date().toISOString().split('T')[0],
@@ -477,11 +500,11 @@ export const proService = {
   // ==========================================================================
 
   async getInspections(params = {}) {
-    return apiClient.get('/api/v1/pro/inspections', { params });
+    return proApi.get('/api/v1/pro/inspections', { params });
   },
 
   async getInspectionById(id) {
-    return apiClient.get(`/api/v1/pro/inspections/${id}`);
+    return proApi.get(`/api/v1/pro/inspections/${id}`);
   },
 
   async createInspection(data) {
@@ -494,11 +517,68 @@ export const proService = {
     if (!validation.valid) {
       return createErrorResponse(validation.errors);
     }
-    return apiClient.post('/api/v1/pro/inspections', data);
+    return proApi.post('/api/v1/pro/inspections', data);
   },
 
   async updateInspection(id, data) {
-    return apiClient.put(`/api/v1/pro/inspections/${id}`, data);
+    return proApi.put(`/api/v1/pro/inspections/${id}`, data);
+  },
+
+  // ==========================================================================
+  // 4b. TREASURY CHALLANS (PRO records, Finance Head reconciles & verifies)
+  // ==========================================================================
+
+  async getChallans(params = {}) {
+    return proApi.get('/api/v1/pro/challans', { params });
+  },
+
+  /** Finance Heads have no general ops.read, so they read the register through a dedicated route. */
+  async getChallansForFinance() {
+    if (!isLiveApiEnabled()) return proApi.get('/api/v1/pro/challans');
+    return apiClient.get('/api/v1/ops/pro-challans/finance-register', { skipMock: true });
+  },
+
+  async createChallan(data = {}) {
+    const validation = validateRequired(data, [
+      'challanNumber',
+      'statutoryPurpose',
+      'issuingDepartment',
+      'amount',
+      'paymentDate',
+    ]);
+    if (!validation.valid) {
+      return createErrorResponse(validation.errors);
+    }
+    if (!(Number(data.amount) > 0)) {
+      return createErrorResponse('Challan amount must be greater than zero.');
+    }
+    return proApi.post('/api/v1/pro/challans', {
+      ...data,
+      amount: Number(data.amount),
+      verificationStatus: 'Pending Finance Audit',
+      verifiedBy: null,
+      verifiedDate: null,
+    });
+  },
+
+  async updateChallan(id, data = {}) {
+    return proApi.put(`/api/v1/pro/challans/${id}`, data);
+  },
+
+  async verifyChallan(id, { verifiedBy, linkedFinanceVoucherId } = {}) {
+    if (isLiveApiEnabled()) {
+      // Server stamps the verifier from the signed-in Finance Head; the client name is never trusted.
+      return apiClient.post(
+        `/api/v1/ops/pro-challans/${encodeURIComponent(id)}/verify`,
+        linkedFinanceVoucherId ? { linkedFinanceVoucherId } : {},
+        { skipMock: true },
+      );
+    }
+    return proApi.put(`/api/v1/pro/challans/${id}`, {
+      verificationStatus: 'Verified with Finance',
+      verifiedBy: verifiedBy || 'Finance Head',
+      verifiedDate: new Date().toISOString().split('T')[0],
+    });
   },
 
   // ==========================================================================

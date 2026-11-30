@@ -57,6 +57,7 @@ STAFF_ROLES: list[tuple[str, str, str]] = [
     ("stationerystoremanager", "Stationery Store Manager", "SSM"),
     ("housekeepingmanager", "Housekeeping Manager", "HKM"),
     ("maintenancemanager", "Maintenance Manager", "MTM"),
+    ("hostelwarden", "Hostel Warden", "HWD"),
 ]
 # Super Admin only — campus Admin must not self-provision peer/elevated portals.
 _ADMIN_ROLE: tuple[str, str, str] = ("admin", "Administrator", "ADM")

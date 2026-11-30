@@ -21,6 +21,8 @@ import {
 import { DataTable, FeedbackState, IntegrationNotice, StatusBadge } from '../../Common/ui'
 import { proService } from '../../services/modules/proService'
 import { isLiveApiEnabled } from '../../services/api/tokenStore'
+import { demoValue, actorLabel } from '../../Common/liveDefaults'
+import { useAuth } from '../../context/AuthContext'
 
 const AUTHORITIES = [
     'ALL',
@@ -46,6 +48,12 @@ const STATUSES = ['ALL', 'Completed', 'Pending Follow-up', 'In Progress']
 const ProDailyWorkUpdate = () => {
     const [updates, setUpdates] = useState([])
     const live = isLiveApiEnabled()
+    const auth = useAuth()
+    const me = actorLabel(auth, 'PRO')
+    const officerOptions = useMemo(() => {
+        if (!live) return OFFICERS
+        return ['ALL', ...new Set([me, ...updates.map((u) => u.officerName)].filter(Boolean))]
+    }, [live, me, updates])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
     const [searchQuery, setSearchQuery] = useState('')
@@ -64,8 +72,8 @@ const ProDailyWorkUpdate = () => {
     // New Update Form
     const [form, setForm] = useState({
         date: new Date().toISOString().split('T')[0],
-        officerId: 'PRO-EMP-01',
-        officerName: 'R. Srinivasan (Senior PRO)',
+        officerId: demoValue('PRO-EMP-01', auth?.employeeId || ''),
+        officerName: demoValue('R. Srinivasan (Senior PRO)', me),
         authoritiesVisited: ['District Educational Office (DEO)'],
         licensingMatter: '',
         meetingSummary: '',
@@ -135,8 +143,8 @@ const ProDailyWorkUpdate = () => {
                 setShowCreateModal(false)
                 setForm({
                     date: new Date().toISOString().split('T')[0],
-                    officerId: 'PRO-EMP-01',
-                    officerName: 'R. Srinivasan (Senior PRO)',
+                    officerId: demoValue('PRO-EMP-01', auth?.employeeId || ''),
+                    officerName: demoValue('R. Srinivasan (Senior PRO)', me),
                     authoritiesVisited: ['District Educational Office (DEO)'],
                     licensingMatter: '',
                     meetingSummary: '',
@@ -477,7 +485,7 @@ const ProDailyWorkUpdate = () => {
                                 onChange={(e) => setOfficerFilter(e.target.value)}
                                 className='px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-500'
                             >
-                                {OFFICERS.map((o) => (
+                                {officerOptions.map((o) => (
                                     <option key={o} value={o}>
                                         {o === 'ALL' ? 'All PRO Officers' : o}
                                     </option>
@@ -600,7 +608,7 @@ const ProDailyWorkUpdate = () => {
                                         onChange={(e) => setForm({ ...form, officerName: e.target.value })}
                                         className='w-full px-3 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-teal-500 bg-white'
                                     >
-                                        {OFFICERS.filter((o) => o !== 'ALL').map((o) => (
+                                        {officerOptions.filter((o) => o !== 'ALL' && (!live || o === me)).map((o) => (
                                             <option key={o} value={o}>{o}</option>
                                         ))}
                                     </select>

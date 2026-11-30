@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { DataTable, StatusBadge } from '../../Common/ui'
 import { cctvService } from '../../services/modules/cctvService'
+import { demoValue } from '../../Common/liveDefaults'
 import { CCTV_CAMERA_STATUS } from '../../services/models/index'
 
 const ZONES = [
@@ -43,7 +44,7 @@ const CctvCameraInventory = () => {
         zone: 'Campus Perimeter & Gates',
         cameraType: 'Fixed Dome',
         ipAddress: '',
-        nvrChannel: 'NVR-1 / CH-05',
+        nvrChannel: demoValue('NVR-1 / CH-05'),
         resolutionSpecs: '4K Ultra HD (30 FPS)',
         storageRetentionDays: 45,
         currentStatus: CCTV_CAMERA_STATUS.ONLINE,
@@ -102,7 +103,7 @@ const CctvCameraInventory = () => {
                     zone: 'Campus Perimeter & Gates',
                     cameraType: 'Fixed Dome',
                     ipAddress: '',
-                    nvrChannel: 'NVR-1 / CH-05',
+                    nvrChannel: demoValue('NVR-1 / CH-05'),
                     resolutionSpecs: '4K Ultra HD (30 FPS)',
                     storageRetentionDays: 45,
                     currentStatus: CCTV_CAMERA_STATUS.ONLINE,

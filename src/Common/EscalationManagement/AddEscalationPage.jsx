@@ -25,7 +25,6 @@ const AddEscalationPage = ({ roleKey }) => {
     const roleConfig = getRoleConfig(effectiveRoleKey || roleKey)
     const { currentUser } = useEscalationContext(effectiveRoleKey || roleKey)
 
-    const [liveRecipientOptions, setLiveRecipientOptions] = useState([])
     const [recipientsLoading, setRecipientsLoading] = useState(Boolean(live))
     const [saving, setSaving] = useState(false)
 
@@ -43,6 +42,7 @@ const AddEscalationPage = ({ roleKey }) => {
         let cancelled = false
         listEscalationRecipients().then((res) => {
             if (cancelled) return
+            setRecipientsLoading(false)
             if (!res.success) {
                 setRecipientOptions([])
                 setRecipientError(typeof res.error === 'string' ? res.error : 'Could not load recipients.')
@@ -110,7 +110,7 @@ const AddEscalationPage = ({ roleKey }) => {
                 <FeedbackState kind='error' compact title='Recipients unavailable' description={recipientError} />
             )}
             <Surface title='Escalation information' description='Choose the responsible recipient and provide enough context for a 24-hour response.' contentClassName='p-4 sm:p-5'>
-                <EscalationForm form={form} onChange={setForm} roleConfig={roleConfig} recipientOptions={live ? (recipientOptions || []) : undefined} />
+                <EscalationForm form={form} onChange={setForm} roleConfig={roleConfig} recipientOptions={live ? (recipientOptions || []) : undefined} recipientsLoading={recipientsLoading} />
             </Surface>
 
             <div className='flex flex-col-reverse gap-2 sm:flex-row sm:justify-end'>

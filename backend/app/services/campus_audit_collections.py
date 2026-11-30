@@ -69,9 +69,19 @@ _QUALITY = {"qualityauditor"} | _ADMINS
 # Leadership may oversee both streams; Process and Quality must not cross-read each other.
 _OVERSIGHT = _JD_AUDIT | {"jointdirector", "principal", "director"}
 _READ_ALL_AUDIT = _OVERSIGHT | _PROCESS | _QUALITY
+# Auditee departments (Camera Room) see and answer only the observations raised against their own department.
+_AUDITEE_ROLES = {"cctv"}
+_AUDITEE_OBSERVATIONS = {"process-observations", "quality-observations"}
+_AUDITEE_DEPARTMENT = "security"
+_AUDITEE_OWNED_PREFIXES = ("rca", "atr")
+_AUDITEE_STATUS = "In Review"
 
 
 def _writers_for(collection: str) -> set[str]:
+    if collection in _AUDITEE_OBSERVATIONS:
+        # Auditee departments write RCA/ATR responses only (see _replace_as_auditee).
+        stream = _PROCESS if collection.startswith("process-") else _QUALITY
+        return stream | _JD_AUDIT | _AUDITEE_ROLES
     if collection.startswith("process-"):
         return _PROCESS | _JD_AUDIT
     if collection.startswith("quality-"):
@@ -170,6 +180,15 @@ def _item_allowed_in_stream(collection: str, item: dict) -> bool:
     return not any(marker in blob for marker in markers)
 
 
+def _in_auditee_scope(item: dict) -> bool:
+    department = str(item.get("department") or item.get("responsibleDepartment") or "").strip().lower()
+    return department == _AUDITEE_DEPARTMENT
+
+
+def _is_auditee(db: Session, actor: User, collection: str) -> bool:
+    return collection in _AUDITEE_OBSERVATIONS and _code(db, actor) in _AUDITEE_ROLES
+
+
 def list_records(db: Session, actor: User, collection: str) -> list[dict]:
     _ensure_collection(collection)
     if not _can_read(db, actor, collection):
@@ -182,11 +201,54 @@ def list_records(db: Session, actor: User, collection: str) -> list[dict]:
         )
         .order_by(CampusAuditRecord.created_at.desc())
     ).all()
+    auditee = _is_auditee(db, actor, collection)
     return [
         item
         for item in (_as_item(row) for row in rows)
-        if _item_allowed_in_stream(collection, item)
+        if _item_allowed_in_stream(collection, item) and (not auditee or _in_auditee_scope(item))
     ]
+
+
+def _replace_as_auditee(db: Session, actor: User, collection: str, items: list) -> list[dict]:
+    """Auditee departments can only record their RCA / ATR response on their own observations.
+
+    They cannot add, delete, or edit the auditor's findings. Records outside their department are untouched.
+    """
+    stored = {
+        row.public_id: row
+        for row in db.scalars(
+            select(CampusAuditRecord).where(
+                CampusAuditRecord.campus_id == actor.campus_id,
+                CampusAuditRecord.collection == collection,
+            )
+        ).all()
+    }
+    seen: set[str] = set()
+    for raw in items:
+        if not isinstance(raw, dict):
+            fail(422, "invalid_body", "Each item must be an object.")
+        public_id = _public_id_for(raw, "")
+        row = stored.get(public_id)
+        if row is None or not _in_auditee_scope(row.body or {}):
+            fail(403, "forbidden", "You can only respond to observations assigned to your department.")
+        if public_id in seen:
+            fail(422, "duplicate", f"Duplicate id in payload: {public_id}")
+        seen.add(public_id)
+        base = dict(row.body or {})
+        changes = {
+            key: value
+            for key, value in raw.items()
+            if str(key).startswith(_AUDITEE_OWNED_PREFIXES) or key == "timeline"
+        }
+        if "status" in raw and raw.get("status") != base.get("status"):
+            if raw.get("status") != _AUDITEE_STATUS:
+                fail(403, "forbidden", "Auditee departments can only move an observation to In Review.")
+            changes["status"] = _AUDITEE_STATUS
+        if changes:
+            row.body = {**base, **changes, "id": public_id}
+            row.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    return list_records(db, actor, collection)
 
 
 def replace_records(db: Session, actor: User, collection: str, items: list) -> list[dict]:
@@ -195,6 +257,8 @@ def replace_records(db: Session, actor: User, collection: str, items: list) -> l
         fail(403, "forbidden", "You are not allowed to change audit records.")
     if not isinstance(items, list):
         fail(422, "invalid_body", "Body must be a JSON array.")
+    if _is_auditee(db, actor, collection):
+        return _replace_as_auditee(db, actor, collection, items)
 
     previous = list_records(db, actor, collection)
     stream = _stream_for_collection(collection)

@@ -90,10 +90,14 @@ export function mapEscalationToUi(row = {}) {
   }
 }
 
-/** @param {'mine'|'received'|'all'} box */
-export async function listEscalations(box = 'mine', options = {}) {
+/**
+ * @param {'mine'|'received'|'all'|{box?: string}} boxOrParams
+ *   Callers pass either the box string or `{ box }`; both are accepted.
+ */
+export async function listEscalations(boxOrParams = 'mine', options = {}) {
   const blocked = requireLive()
   if (blocked) return { ...blocked, data: [] }
+  const box = typeof boxOrParams === 'string' ? boxOrParams : (boxOrParams?.box || 'mine')
   const res = await apiClient.get('/api/v1/escalations', {
     skipMock: true,
     params: { box },

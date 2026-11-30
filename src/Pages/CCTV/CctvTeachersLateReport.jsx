@@ -17,6 +17,8 @@ import {
 } from 'lucide-react'
 import { DataTable, StatusBadge } from '../../Common/ui'
 import { cctvService } from '../../services/modules/cctvService'
+import { useAuth } from '../../context/AuthContext'
+import { demoValue } from '../../Common/liveDefaults'
 
 const GATES = [
     'Gate 1 (Main Entrance)',
@@ -37,6 +39,7 @@ const DEPARTMENTS = [
 
 const CctvTeachersLateReport = () => {
     const [reports, setReports] = useState([])
+    const [cameraOptions, setCameraOptions] = useState([])
     const [loading, setLoading] = useState(true)
     const [searchQuery, setSearchQuery] = useState('')
     const [selectedDept, setSelectedDept] = useState('All Departments')
@@ -48,25 +51,28 @@ const CctvTeachersLateReport = () => {
 
     const [form, setForm] = useState({
         date: new Date().toISOString().split('T')[0],
-        teacherId: 'EMP-TCH-005',
+        teacherId: demoValue('EMP-TCH-005'),
         teacherName: '',
         department: 'Mathematics',
-        shiftInTime: '08:00 AM',
-        actualArrivalTime: '08:20 AM',
-        lateMinutes: 20,
+        shiftInTime: demoValue('08:00 AM'),
+        actualArrivalTime: demoValue('08:20 AM'),
+        lateMinutes: demoValue(20, ''),
         gateNo: 'Gate 1 (Main Entrance)',
-        cameraId: 'CAM-01',
+        cameraId: demoValue('CAM-01'),
         reason: '',
-        actionTaken: 'Gate entry late slip issued',
+        actionTaken: demoValue('Gate entry late slip issued'),
         status: 'Logged',
     })
 
     const loadData = async () => {
         setLoading(true)
         try {
-            const res = await cctvService.getTeachersLateReports()
+            const [res, camRes] = await Promise.all([cctvService.getTeachersLateReports(), cctvService.getCameras()])
             if (res.success && Array.isArray(res.data)) {
                 setReports(res.data)
+            }
+            if (camRes.success && Array.isArray(camRes.data)) {
+                setCameraOptions(camRes.data)
             }
         } catch (err) {
             console.error('Failed to load teachers late reports:', err)
@@ -123,20 +129,20 @@ const CctvTeachersLateReport = () => {
                 setTimeout(() => setFeedbackMessage(''), 4000)
                 setForm({
                     date: new Date().toISOString().split('T')[0],
-                    teacherId: `EMP-TCH-${Math.floor(100 + Math.random() * 900)}`,
+                    teacherId: demoValue(`EMP-TCH-${Math.floor(100 + Math.random() * 900)}`),
                     teacherName: '',
                     department: 'Mathematics',
-                    shiftInTime: '08:00 AM',
-                    actualArrivalTime: '08:20 AM',
-                    lateMinutes: 20,
+                    shiftInTime: demoValue('08:00 AM'),
+                    actualArrivalTime: demoValue('08:20 AM'),
+                    lateMinutes: demoValue(20, ''),
                     gateNo: 'Gate 1 (Main Entrance)',
-                    cameraId: 'CAM-01',
+                    cameraId: demoValue('CAM-01'),
                     reason: '',
-                    actionTaken: 'Gate entry late slip issued',
+                    actionTaken: demoValue('Gate entry late slip issued'),
                     status: 'Logged',
                 })
             } else {
-                alert(`Error: ${res.error?.message || 'Failed to log late report'}`)
+                alert(`Error: ${typeof res.error === 'string' ? res.error : res.error?.message || 'Failed to log late report'}`)
             }
         } catch (err) {
             console.error('Error logging late report:', err)
@@ -518,7 +524,8 @@ const CctvTeachersLateReport = () => {
                                     <input
                                         type='number'
                                         value={form.lateMinutes}
-                                        onChange={(e) => setForm({ ...form, lateMinutes: Number(e.target.value) })}
+                                        onChange={(e) => setForm({ ...form, lateMinutes: e.target.value === '' ? '' : Number(e.target.value) })}
+                                        placeholder='Auto from times'
                                         className='w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:ring-2 focus:ring-teal-500 focus:outline-hidden font-mono'
                                     />
                                 </div>
@@ -541,10 +548,16 @@ const CctvTeachersLateReport = () => {
                                     <label className='block text-xs font-semibold text-slate-700 mb-1'>Camera Tag ID</label>
                                     <input
                                         type='text'
+                                        list='cctv-late-camera-options'
                                         value={form.cameraId}
                                         onChange={(e) => setForm({ ...form, cameraId: e.target.value })}
                                         className='w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:ring-2 focus:ring-teal-500 focus:outline-hidden font-mono'
                                     />
+                                    <datalist id='cctv-late-camera-options'>
+                                        {cameraOptions.map((c) => (
+                                            <option key={c.id} value={c.id}>{c.name}</option>
+                                        ))}
+                                    </datalist>
                                 </div>
                             </div>
 

@@ -59,6 +59,8 @@ export const DEPARTMENT_OPTIONS = [
 export const getDepartmentForRole = (role) => {
     if (!role) return 'Academic'
     const r = String(role).toLowerCase().replace(/[-_\s]/g, '')
+    // Camera Room is a security function; its observations are filed under the Security department.
+    if (r.includes('cctv') || r.includes('cameraroom') || r.includes('cameraperson')) return 'Security'
     if (r.includes('canteen')) return 'Canteen'
     if (r.includes('transport') || r.includes('driver')) return 'Transport'
     if (r.includes('itsupport') || r.includes('systemadmin')) return 'IT Support'

@@ -28,6 +28,8 @@ import {
 import { toast } from 'react-toastify'
 import { useAuth } from '../../context/AuthContext'
 import { getProfileLabel } from '../../Pages/Authentication/profileOptions'
+import { isLiveApiEnabled } from '../../services/api/tokenStore'
+import { getLiveSuiteForRole } from './liveReportSuites'
 
 const ROLE_REPORT_SUITES = {
     academic: {
@@ -111,8 +113,14 @@ export default function UniversalReportsAnalyticsWorkspace({ roleOverride = null
     const activeRole = (roleOverride || authRole || 'admin').toLowerCase().replace(/[-_\s]/g, '')
     const roleLabel = getProfileLabel(roleOverride || authRole || 'admin')
 
+    // Live mode never shows the demo sample tables: roles with a real source get a live suite, others get a notice.
+    const live = isLiveApiEnabled()
+    const liveSuite = live ? getLiveSuiteForRole(activeRole) : null
+    const suites = useMemo(() => (liveSuite ? { [liveSuite.key]: liveSuite } : ROLE_REPORT_SUITES), [liveSuite])
+
     // Allowed suites based on RBAC role scoping
     const allowedSuiteKeys = useMemo(() => {
+        if (live) return liveSuite ? [liveSuite.key] : []
         // Executive Leadership can access all suites
         if (['superadmin', 'director', 'principal', 'jointdirector', 'admin', 'administrator'].includes(activeRole)) {
             return ['academic', 'administrative', 'financial', 'logistics', 'audit']
@@ -138,53 +146,84 @@ export default function UniversalReportsAnalyticsWorkspace({ roleOverride = null
             return ['administrative']
         }
         return ['academic', 'administrative', 'financial', 'logistics', 'audit']
-    }, [activeRole])
+    }, [activeRole, live, liveSuite])
 
     // Determine default suite for role (clamped to allowedSuiteKeys)
     const initialSuiteKey = useMemo(() => {
+        if (live) return liveSuite ? liveSuite.key : ''
         if (['teacher', 'coordinator'].includes(activeRole)) return 'academic'
         if (['accounthead', 'account-head', 'finance'].includes(activeRole)) return 'financial'
         if (['transportmanager', 'driver', 'stationerystoremanager', 'canteenmanager', 'gatekeeper', 'gatekeepermanager', 'housekeepingmanager', 'itsupportmanager', 'maintenancemanager', 'fileroom', 'cctv'].includes(activeRole)) return 'logistics'
         if (['jointdirectoraudit', 'processauditor', 'qualityauditor'].includes(activeRole)) return 'audit'
         if (['hr', 'prm', 'frontoffice', 'jointdirectorassistant'].includes(activeRole)) return 'administrative'
         return allowedSuiteKeys[0] || 'academic'
-    }, [activeRole, allowedSuiteKeys])
+    }, [activeRole, allowedSuiteKeys, live, liveSuite])
 
     const [selectedSuiteKey, setSelectedSuiteKey] = useState(initialSuiteKey)
 
     // Sync selectedSuiteKey if allowedSuiteKeys changes or initial doesn't match
     useEffect(() => {
         if (!allowedSuiteKeys.includes(selectedSuiteKey)) {
-            setSelectedSuiteKey(allowedSuiteKeys[0] || 'academic')
+            setSelectedSuiteKey(allowedSuiteKeys[0] || (live ? '' : 'academic'))
         }
-    }, [allowedSuiteKeys, selectedSuiteKey])
-    const [selectedReportId, setSelectedReportId] = useState(ROLE_REPORT_SUITES[initialSuiteKey]?.reports[0]?.id || '')
+    }, [allowedSuiteKeys, selectedSuiteKey, live])
+    const [selectedReportId, setSelectedReportId] = useState(suites[initialSuiteKey]?.reports[0]?.id || '')
     const [searchQuery, setSearchQuery] = useState('')
-    const [dateFrom, setDateFrom] = useState('2026-09-01')
-    const [dateTo, setDateTo] = useState('2026-10-31')
+    // Live: a wide window around today so future deadlines/expiries stay visible. Demo keeps its sample window.
+    const [dateFrom, setDateFrom] = useState(() => (isLiveApiEnabled() ? new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10) : '2026-09-01'))
+    const [dateTo, setDateTo] = useState(() => (isLiveApiEnabled() ? new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10) : '2026-10-31'))
     const [statusFilter, setStatusFilter] = useState('All')
+    const [liveRows, setLiveRows] = useState([])
+    const [liveLoading, setLiveLoading] = useState(false)
+    const [liveError, setLiveError] = useState('')
+    const [refreshTick, setRefreshTick] = useState(0)
 
-    const currentSuite = ROLE_REPORT_SUITES[selectedSuiteKey] || ROLE_REPORT_SUITES.administrative
+    const currentSuite = suites[selectedSuiteKey] || suites[allowedSuiteKeys[0]] || ROLE_REPORT_SUITES.administrative
     const activeReport = currentSuite.reports.find((r) => r.id === selectedReportId) || currentSuite.reports[0]
+    const activeColumns = activeReport?.columns || currentSuite.columns
+
+    // Live: load the selected report from its FastAPI-backed service.
+    useEffect(() => {
+        if (!liveSuite || !activeReport?.load) return undefined
+        let cancelled = false
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setLiveLoading(true)
+        setLiveError('')
+        activeReport.load().then((result) => {
+            if (cancelled) return
+            setLiveRows(result.success ? result.rows : [])
+            setLiveError(result.success ? '' : result.error || 'Could not load this report.')
+            setLiveLoading(false)
+        })
+        return () => {
+            cancelled = true
+        }
+    }, [liveSuite, activeReport, refreshTick])
+
+    const sourceRows = useMemo(() => (liveSuite ? liveRows : currentSuite.sampleData || []), [liveSuite, liveRows, currentSuite])
+    const statusOptions = useMemo(
+        () => (liveSuite ? [...new Set(liveRows.map((r) => r.status).filter(Boolean))].sort() : ['Completed', 'Active']),
+        [liveSuite, liveRows],
+    )
 
     // Filtered data
     const filteredRows = useMemo(() => {
-        return currentSuite.sampleData.filter((row) => {
+        return sourceRows.filter((row) => {
             const matchesSearch =
                 !searchQuery ||
                 Object.values(row).some((val) => String(val).toLowerCase().includes(searchQuery.toLowerCase()))
             const matchesStatus = statusFilter === 'All' || row.status === statusFilter
-            const matchesDate = (!dateFrom || row.date >= dateFrom) && (!dateTo || row.date <= dateTo)
+            const matchesDate = !row.date || ((!dateFrom || row.date >= dateFrom) && (!dateTo || row.date <= dateTo))
             return matchesSearch && matchesStatus && matchesDate
         })
-    }, [currentSuite, searchQuery, statusFilter, dateFrom, dateTo])
+    }, [sourceRows, searchQuery, statusFilter, dateFrom, dateTo])
 
     const handleExportExcel = () => {
         if (!filteredRows.length) {
             toast.warn('No records match the current filters to export.')
             return
         }
-        const headers = currentSuite.columns
+        const headers = activeColumns
         const escapeCsv = (val) => {
             let s = String(val ?? '')
             if (/^[=+\-@\t\r]/.test(s)) s = "'" + s
@@ -219,12 +258,15 @@ export default function UniversalReportsAnalyticsWorkspace({ roleOverride = null
         toast.success(`Exported "${activeReport.name}" to CSV (${filename})`)
     }
 
+    const escapeHtml = (value) =>
+        String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]))
+
     const handlePrint = () => {
         if (!filteredRows.length) {
             toast.warn('No records to print for the selected filter range.')
             return
         }
-        const tableHeadersHtml = currentSuite.columns
+        const tableHeadersHtml = activeColumns
             .map(
                 (c) =>
                     `<th style="border:1px solid #cbd5e1;padding:8px 12px;background:#f8fafc;text-align:left;font-size:12px;color:#1e293b;">${c}</th>`
@@ -234,14 +276,14 @@ export default function UniversalReportsAnalyticsWorkspace({ roleOverride = null
             .map(
                 (row) => `
             <tr>
-                <td style="border:1px solid #e2e8f0;padding:8px 12px;font-size:12px;color:#334155;">${row.col1 ?? ''}</td>
-                <td style="border:1px solid #e2e8f0;padding:8px 12px;font-size:12px;color:#334155;">${row.col2 ?? ''}</td>
-                <td style="border:1px solid #e2e8f0;padding:8px 12px;font-size:12px;color:#334155;">${row.col3 ?? ''}</td>
-                <td style="border:1px solid #e2e8f0;padding:8px 12px;font-size:12px;color:#334155;">${row.col4 ?? ''}</td>
-                <td style="border:1px solid #e2e8f0;padding:8px 12px;font-size:12px;color:#334155;">${row.col5 ?? ''}</td>
-                <td style="border:1px solid #e2e8f0;padding:8px 12px;font-size:12px;color:#334155;">${row.col6 ?? ''}</td>
-                <td style="border:1px solid #e2e8f0;padding:8px 12px;font-size:12px;color:#334155;">${row.status ?? ''}</td>
-                <td style="border:1px solid #e2e8f0;padding:8px 12px;font-size:12px;color:#334155;">${row.date ?? ''}</td>
+                <td style="border:1px solid #e2e8f0;padding:8px 12px;font-size:12px;color:#334155;">${escapeHtml(row.col1)}</td>
+                <td style="border:1px solid #e2e8f0;padding:8px 12px;font-size:12px;color:#334155;">${escapeHtml(row.col2)}</td>
+                <td style="border:1px solid #e2e8f0;padding:8px 12px;font-size:12px;color:#334155;">${escapeHtml(row.col3)}</td>
+                <td style="border:1px solid #e2e8f0;padding:8px 12px;font-size:12px;color:#334155;">${escapeHtml(row.col4)}</td>
+                <td style="border:1px solid #e2e8f0;padding:8px 12px;font-size:12px;color:#334155;">${escapeHtml(row.col5)}</td>
+                <td style="border:1px solid #e2e8f0;padding:8px 12px;font-size:12px;color:#334155;">${escapeHtml(row.col6)}</td>
+                <td style="border:1px solid #e2e8f0;padding:8px 12px;font-size:12px;color:#334155;">${escapeHtml(row.status)}</td>
+                <td style="border:1px solid #e2e8f0;padding:8px 12px;font-size:12px;color:#334155;">${escapeHtml(row.date)}</td>
             </tr>
         `
             )
@@ -251,7 +293,7 @@ export default function UniversalReportsAnalyticsWorkspace({ roleOverride = null
             <!doctype html>
             <html>
             <head>
-                <title>${activeReport.name} - ${dateFrom} to ${dateTo}</title>
+                <title>${escapeHtml(activeReport.name)} - ${escapeHtml(dateFrom)} to ${escapeHtml(dateTo)}</title>
                 <style>
                     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 24px; color: #0f172a; margin: 0; }
                     h1 { font-size: 20px; font-weight: 700; margin: 0 0 6px 0; color: #0f172a; }
@@ -265,11 +307,11 @@ export default function UniversalReportsAnalyticsWorkspace({ roleOverride = null
                 </style>
             </head>
             <body>
-                <h1>${activeReport.name}</h1>
-                <p>${activeReport.desc || ''}</p>
+                <h1>${escapeHtml(activeReport.name)}</h1>
+                <p>${escapeHtml(activeReport.desc)}</p>
                 <div class="meta">
-                    <span><strong>Role:</strong> ${roleLabel}</span>
-                    <span><strong>Category:</strong> ${currentSuite.category}</span>
+                    <span><strong>Role:</strong> ${escapeHtml(roleLabel)}</span>
+                    <span><strong>Category:</strong> ${escapeHtml(currentSuite.category)}</span>
                     <span><strong>Date Range:</strong> ${dateFrom} to ${dateTo}</span>
                     <span><strong>Total Records:</strong> ${filteredRows.length}</span>
                 </div>
@@ -302,6 +344,20 @@ export default function UniversalReportsAnalyticsWorkspace({ roleOverride = null
         handlePrint()
     }
 
+    if (live && !liveSuite) {
+        return (
+            <div className="space-y-4 font-inter pb-8">
+                <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
+                    <h1 className="text-xl md:text-2xl font-bold tracking-tight text-slate-900">Institutional Reports &amp; Analytics</h1>
+                    <p className="mt-2 text-sm text-slate-600">
+                        Live reports for the {roleLabel} role are not connected to the server yet, so no figures are shown. Sample tables are only
+                        available in demo mode.
+                    </p>
+                </div>
+            </div>
+        )
+    }
+
     return (
         <div className="space-y-6 font-inter pb-8">
             {/* Header */}
@@ -326,6 +382,16 @@ export default function UniversalReportsAnalyticsWorkspace({ roleOverride = null
                 </div>
 
                 <div className="flex items-center gap-2">
+                    {liveSuite && (
+                        <button
+                            type="button"
+                            onClick={() => setRefreshTick((n) => n + 1)}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition cursor-pointer"
+                        >
+                            <RefreshCw size={14} className={liveLoading ? 'animate-spin' : ''} />
+                            <span>Refresh</span>
+                        </button>
+                    )}
                     <button
                         type="button"
                         onClick={handlePrint}
@@ -356,7 +422,7 @@ export default function UniversalReportsAnalyticsWorkspace({ roleOverride = null
             {/* Suite Category Switcher */}
             <div className="flex items-center gap-2 overflow-x-auto bg-white p-2 rounded-2xl border border-slate-200 shadow-2xs sidebar-scroll-hide">
                 {allowedSuiteKeys.map((key) => {
-                    const suite = ROLE_REPORT_SUITES[key]
+                    const suite = suites[key]
                     if (!suite) return null
                     return (
                         <button
@@ -450,13 +516,19 @@ export default function UniversalReportsAnalyticsWorkspace({ roleOverride = null
                         className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-indigo-500"
                     >
                         <option value="All">All Statuses</option>
-                        <option value="Completed">Completed</option>
-                        <option value="Active">Active / In-progress</option>
+                        {liveSuite ? (
+                            statusOptions.map((st) => <option key={st} value={st}>{st}</option>)
+                        ) : (
+                            <>
+                                <option value="Completed">Completed</option>
+                                <option value="Active">Active / In-progress</option>
+                            </>
+                        )}
                     </select>
                 </div>
 
                 <div className="text-xs text-slate-500 font-semibold shrink-0">
-                    Showing <strong>{filteredRows.length}</strong> audited records
+                    Showing <strong>{filteredRows.length}</strong> {liveSuite ? 'live records' : 'audited records'}
                 </div>
             </div>
 
@@ -473,7 +545,7 @@ export default function UniversalReportsAnalyticsWorkspace({ roleOverride = null
                     <table className="w-full text-left text-xs">
                         <thead>
                             <tr className="border-b border-slate-200/80 bg-slate-50 text-slate-700 font-semibold uppercase tracking-wider text-[11px]">
-                                {currentSuite.columns.map((col, idx) => (
+                                {activeColumns.map((col, idx) => (
                                     <th key={idx} className="py-3 px-4">{col}</th>
                                 ))}
                             </tr>
@@ -481,8 +553,10 @@ export default function UniversalReportsAnalyticsWorkspace({ roleOverride = null
                         <tbody className="divide-y divide-slate-100">
                             {filteredRows.length === 0 ? (
                                 <tr>
-                                    <td colSpan={currentSuite.columns.length} className="py-8 text-center text-slate-400">
-                                        No records found matching filters for this date window.
+                                    <td colSpan={activeColumns.length} className="py-8 text-center text-slate-400">
+                                        {liveLoading
+                                            ? 'Loading live records...'
+                                            : liveError || (liveSuite ? 'No records have been entered for this report yet.' : 'No records found matching filters for this date window.')}
                                     </td>
                                 </tr>
                             ) : (

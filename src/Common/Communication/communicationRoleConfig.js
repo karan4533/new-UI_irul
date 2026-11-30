@@ -362,6 +362,28 @@ export const COMMUNICATION_ROLE_CONFIG = {
             avatarColor: '#B45309',
         },
     },
+    hostelWarden: {
+        roleLabel: 'Hostel Warden',
+        routeBase: '/hostel-warden/communication',
+        currentUser: {
+            id: 'EMP-HSW-001',
+            name: 'Hostel Warden',
+            role: 'Hostel Warden',
+            department: 'Hostel Operations',
+            avatarColor: '#0F766E',
+        },
+    },
+    hostelwarden: {
+        roleLabel: 'Hostel Warden',
+        routeBase: '/hostel-warden/communication',
+        currentUser: {
+            id: 'EMP-HSW-001',
+            name: 'Hostel Warden',
+            role: 'Hostel Warden',
+            department: 'Hostel Operations',
+            avatarColor: '#0F766E',
+        },
+    },
     canteenManager: {
         roleLabel: 'Café Manager',
         routeBase: '/canteen-manager/communication',

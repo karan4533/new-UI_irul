@@ -16,85 +16,52 @@ import {
 import { DataTable, StatusBadge } from '../../Common/ui'
 import { fileRoomService } from '../../services/modules/fileRoomService'
 
-const INITIAL_MOVEMENT_LOGS = [
-    {
-        id: 'LOG-MOV-2026-001',
-        timestamp: '2026-03-11T16:20:00Z',
-        action: 'CHECKED_OUT',
-        fileRefNo: 'EXAM/CBSE/X/2025-26/TAB-01',
-        fileName: 'Grade 10 CBSE Board Examination Tabulation Register',
-        actorId: 'EMP-FLR-001',
-        actorName: 'K. Rajendran (Custodian)',
-        recipientName: 'M. Anand (Academics Coordinator)',
-        department: 'Academics',
-        movementPath: 'Room 102 (Rack A, Shelf 01) → Secondary Academic Wing',
-        remarks: 'Released pursuant to JD Access Requisition REQ-FLR-2026-003.',
-    },
-    {
-        id: 'LOG-MOV-2026-002',
-        timestamp: '2026-03-10T11:45:00Z',
-        action: 'RETURNED',
-        fileRefNo: 'HR/STAFF/SRV/2026/DOS-01',
-        fileName: 'Staff Service Registers & Verification Dossiers',
-        actorId: 'EMP-FLR-001',
-        actorName: 'K. Rajendran (Custodian)',
-        recipientName: 'P. Kavitha (HR Manager)',
-        department: 'HR',
-        movementPath: 'HR Department → Room 101 Vault (Fireproof Locker)',
-        remarks: 'Returned in Mint condition with all police clearance stubs sealed.',
-    },
-    {
-        id: 'LOG-MOV-2026-003',
-        timestamp: '2026-03-08T09:30:00Z',
-        action: 'REGISTERED',
-        fileRefNo: 'FIN/AUDIT/2025-26/LEDG-04',
-        fileName: 'Financial Year 2025-26 Capital Expenditure Ledger Vouchers',
-        actorId: 'EMP-FLR-001',
-        actorName: 'K. Rajendran (Custodian)',
-        recipientName: 'Self (Archive)',
-        department: 'Finance',
-        movementPath: 'Finance Office → Room 102 (Cupboard 02, Shelf 03, Box 12)',
-        remarks: 'New archival deposit registered with 10-year audit retention policy.',
-    },
-    {
-        id: 'LOG-MOV-2026-004',
-        timestamp: '2026-03-05T14:15:00Z',
-        action: 'AUDIT_INSPECTED',
-        fileRefNo: 'LEGAL/CAMPUS/2026/DEED-01',
-        fileName: 'Institutional Land Ownership Title Deeds, Patta & DTCP Approvals',
-        actorId: 'EMP-DIR-001',
-        actorName: 'Dr. V. Thirunavukkarasu (Managing Director)',
-        recipientName: 'Executive Council',
-        department: 'Executive Governance',
-        movementPath: 'Room 101 Vault (Locker 01) — Inspected In-Situ',
-        remarks: 'Executive annual spot check of parent deed documents; no removal.',
-    },
-    {
-        id: 'LOG-MOV-2026-005',
-        timestamp: '2026-03-02T10:00:00Z',
-        action: 'CHECKED_OUT',
-        fileRefNo: 'STU/TC/2025-26/STUB-01',
-        fileName: 'Student Transfer Certificate (TC) Stubs & Caution Deposit Clearances',
-        actorId: 'EMP-FLR-001',
-        actorName: 'K. Rajendran (Custodian)',
-        recipientName: 'K. Sangeetha (Senior Teacher)',
-        department: 'Academics',
-        movementPath: 'Room 102 (Rack C) → Administration Counter',
-        remarks: 'Issued for verifying student transfer clearance document.',
-    },
-]
+/** Service audit rows -> the movement types this register shows. */
+const MOVEMENT_TYPE = {
+    FILE_CHECKOUT: 'CHECKED_OUT',
+    FILE_RETURNED: 'RETURNED',
+    FILE_REGISTERED: 'REGISTERED',
+    INWARD_DEPOSIT: 'REGISTERED',
+    DISPOSAL_CERTIFIED: 'DISPOSED',
+}
+
+const toMovement = (row) => ({
+    id: row.id,
+    timestamp: row.timestamp || '',
+    action: MOVEMENT_TYPE[row.action] || 'UPDATED',
+    fileRefNo: row.fileRefNo || '',
+    fileName: row.fileName || '',
+    actorName: row.actor || '',
+    recipientName: row.recipientName || row.actor || '',
+    department: row.department || '',
+    movementPath: row.movementPath || '',
+    remarks: row.details || '',
+})
 
 const FileRoomMovementLogs = () => {
-    const [logs, setLogs] = useState(() => {
-        const saved = localStorage.getItem('fileroom_movement_logs')
-        return saved ? JSON.parse(saved) : INITIAL_MOVEMENT_LOGS
-    })
+    const [logs, setLogs] = useState([])
+    const [loading, setLoading] = useState(true)
+    const [loadError, setLoadError] = useState('')
     const [actionFilter, setActionFilter] = useState('ALL')
     const [searchQuery, setSearchQuery] = useState('')
 
     useEffect(() => {
-        localStorage.setItem('fileroom_movement_logs', JSON.stringify(logs))
-    }, [logs])
+        let cancelled = false
+        fileRoomService.getActivities().then((res) => {
+            if (cancelled) return
+            if (res.success) {
+                setLogs(res.data.map(toMovement))
+                setLoadError('')
+            } else {
+                setLogs([])
+                setLoadError(typeof res.error === 'string' ? res.error : 'Movement logs could not be loaded.')
+            }
+            setLoading(false)
+        })
+        return () => {
+            cancelled = true
+        }
+    }, [])
 
     const filteredLogs = useMemo(() => {
         return logs.filter((item) => {
@@ -206,7 +173,7 @@ const FileRoomMovementLogs = () => {
             <div className='bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4'>
                 <div className='flex items-center gap-2'>
                     <span className='text-xs font-semibold text-slate-500'>Movement Event:</span>
-                    {['ALL', 'CHECKED_OUT', 'RETURNED', 'REGISTERED', 'AUDIT_INSPECTED'].map((act) => (
+                    {['ALL', 'CHECKED_OUT', 'RETURNED', 'REGISTERED', 'DISPOSED', 'UPDATED'].map((act) => (
                         <button
                             key={act}
                             type='button'
@@ -242,10 +209,15 @@ const FileRoomMovementLogs = () => {
                     </h2>
                 </div>
                 <div className='p-2'>
+                    {loadError && (
+                        <div className='m-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800'>
+                            {loadError}
+                        </div>
+                    )}
                     <DataTable
                         columns={columns}
                         data={filteredLogs}
-                        emptyMessage='No file movement audit logs found matching criteria.'
+                        emptyMessage={loading ? 'Loading movement logs...' : 'No file movement audit logs found matching criteria.'}
                     />
                 </div>
             </div>

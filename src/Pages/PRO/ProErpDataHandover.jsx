@@ -21,6 +21,8 @@ import {
 import { DataTable, FeedbackState, IntegrationNotice, StatusBadge } from '../../Common/ui'
 import { proService } from '../../services/modules/proService'
 import { isLiveApiEnabled } from '../../services/api/tokenStore'
+import { demoValue, actorLabel } from '../../Common/liveDefaults'
+import { useAuth } from '../../context/AuthContext'
 
 const DATA_CATEGORIES = [
     'ALL',
@@ -37,6 +39,8 @@ const STATUSES = ['ALL', 'Submitted', 'In Review', 'Imported', 'Verified', 'Retu
 const ProErpDataHandover = () => {
     const [handovers, setHandovers] = useState([])
     const live = isLiveApiEnabled()
+    const auth = useAuth()
+    const me = actorLabel(auth, 'PRO')
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
     const [searchQuery, setSearchQuery] = useState('')
@@ -57,8 +61,8 @@ const ProErpDataHandover = () => {
         date: new Date().toISOString().split('T')[0],
         dataCategory: 'Affiliation & Sanctioned Sections',
         description: '',
-        handoverBy: 'R. Srinivasan (Senior PRO)',
-        receivedBy: 'S. Sundaresan (ERP Technical Lead)',
+        handoverBy: demoValue('R. Srinivasan (Senior PRO)', me),
+        receivedBy: demoValue('S. Sundaresan (ERP Technical Lead)'),
         recordCount: 1,
         status: 'Submitted',
         remarks: '',
@@ -144,8 +148,8 @@ const ProErpDataHandover = () => {
                     date: new Date().toISOString().split('T')[0],
                     dataCategory: 'Affiliation & Sanctioned Sections',
                     description: '',
-                    handoverBy: 'R. Srinivasan (Senior PRO)',
-                    receivedBy: 'S. Sundaresan (ERP Technical Lead)',
+                    handoverBy: demoValue('R. Srinivasan (Senior PRO)', me),
+                    receivedBy: demoValue('S. Sundaresan (ERP Technical Lead)'),
                     recordCount: 1,
                     status: 'Submitted',
                     remarks: '',

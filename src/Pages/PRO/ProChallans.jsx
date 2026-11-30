@@ -1,5 +1,4 @@
 import React, { useEffect, useState, useMemo } from 'react'
-import { NavLink } from 'react-router-dom'
 import {
     Receipt,
     CheckCircle2,
@@ -15,136 +14,109 @@ import {
     X,
     Check
 } from 'lucide-react'
-import { DataTable, FeedbackState, IntegrationNotice, StatusBadge } from '../../Common/ui'
+import { DataTable, StatusBadge } from '../../Common/ui'
 import { isLiveApiEnabled } from '../../services/api/tokenStore'
+import { proService } from '../../services/modules/proService'
+import { useAuth } from '../../context/AuthContext'
+import { actorLabel } from '../../Common/liveDefaults'
+import { Plus } from 'lucide-react'
 
-const INITIAL_CHALLANS = [
-    {
-        id: 'CHAL-2026-001',
-        challanNumber: 'TN-TREAS-MDU-2026-9921',
-        statutoryPurpose: 'Tamil Nadu Fire & Rescue Annual Inspection & NOC Fee',
-        issuingDepartment: 'Fire & Rescue Services',
-        amount: 25000,
-        paymentDate: '2026-01-10',
-        bankTreasuryBranch: 'SBI Treasury Branch, Madurai Central',
-        linkedFinanceVoucherId: 'VOUCH-2026-FIN-0881',
-        verificationStatus: 'Verified with Finance',
-        permitRef: 'PERMIT-2026-001',
-        verifiedBy: 'A. Ramanathan (Account Head)',
-        verifiedDate: '2026-01-11',
-    },
-    {
-        id: 'CHAL-2026-002',
-        challanNumber: 'CBSE-AFF-FEE-2026-4412',
-        statutoryPurpose: 'CBSE Secondary & Senior Secondary Annual Affiliation Extension Fee',
-        issuingDepartment: 'CBSE Regional Office',
-        amount: 50000,
-        paymentDate: '2026-01-18',
-        bankTreasuryBranch: 'Canara Bank (Direct CBSE Gateway Transfer)',
-        linkedFinanceVoucherId: 'VOUCH-2026-FIN-0912',
-        verificationStatus: 'Verified with Finance',
-        permitRef: 'AFF-2026-001',
-        verifiedBy: 'A. Ramanathan (Account Head)',
-        verifiedDate: '2026-01-19',
-    },
-    {
-        id: 'CHAL-2026-003',
-        challanNumber: 'DTCP-PLAN-SCRUT-2026-102',
-        statutoryPurpose: 'Directorate of Town & Country Planning (DTCP) Building Stability Scrutiny',
-        issuingDepartment: 'Revenue Dept & DTCP',
-        amount: 35000,
-        paymentDate: '2026-02-05',
-        bankTreasuryBranch: 'Madurai District Treasury e-Challan Portal',
-        linkedFinanceVoucherId: 'VOUCH-2026-FIN-1004',
-        verificationStatus: 'Verified with Finance',
-        permitRef: 'PERMIT-2026-002',
-        verifiedBy: 'A. Ramanathan (Account Head)',
-        verifiedDate: '2026-02-06',
-    },
-    {
-        id: 'CHAL-2026-004',
-        challanNumber: 'TNPCB-AIR-WATER-2026-78',
-        statutoryPurpose: 'Pollution Control Board Consent Renewal Inspection Statutory Fee',
-        issuingDepartment: 'TNPCB Regional Office',
-        amount: 18500,
-        paymentDate: '2026-03-01',
-        bankTreasuryBranch: 'Indian Bank Government Treasury Counter',
-        linkedFinanceVoucherId: 'VOUCH-2026-FIN-1120',
-        verificationStatus: 'Pending Finance Audit',
-        permitRef: 'PERMIT-2026-004',
-        verifiedBy: null,
-        verifiedDate: null,
-    },
-    {
-        id: 'CHAL-2026-005',
-        challanNumber: 'RTE-RECOG-GOV-2026-012',
-        statutoryPurpose: 'Right to Education (RTE) Section 12(1)(c) Compliance Processing Fee',
-        issuingDepartment: 'Directorate of School Education',
-        amount: 12000,
-        paymentDate: '2026-03-10',
-        bankTreasuryBranch: 'SBI Treasury Branch',
-        linkedFinanceVoucherId: 'VOUCH-2026-FIN-1155',
-        verificationStatus: 'Pending Finance Audit',
-        permitRef: 'AFF-2026-004',
-        verifiedBy: null,
-        verifiedDate: null,
-    },
-]
+const FINANCE_ROLES = ['accounthead', 'financemanager', 'admin', 'superadmin', 'managing_director']
+const EMPTY_FORM = {
+    challanNumber: '',
+    statutoryPurpose: '',
+    issuingDepartment: '',
+    amount: '',
+    paymentDate: new Date().toISOString().split('T')[0],
+    bankTreasuryBranch: '',
+    linkedFinanceVoucherId: '',
+    permitRef: '',
+}
 
-const ProChallans = () => {
+const ProChallans = ({ financeView = false }) => {
     const live = isLiveApiEnabled()
-    const [challans, setChallans] = useState(() => {
-        if (isLiveApiEnabled()) return []
-        const saved = localStorage.getItem('pro_challans_records')
-        return saved ? JSON.parse(saved) : INITIAL_CHALLANS
-    })
-    const [loading, setLoading] = useState(false)
+    const auth = useAuth()
+    const role = String(auth?.role || '').toLowerCase()
+    // Live: only the Finance Head reconciles challans (server enforced); PRO records them.
+    const canVerify = live ? FINANCE_ROLES.includes(role) : true
+    const canRecord = !financeView && (!live || role === 'pro')
+    const [challans, setChallans] = useState([])
+    const [loading, setLoading] = useState(true)
     const [statusFilter, setStatusFilter] = useState('ALL')
     const [searchQuery, setSearchQuery] = useState('')
-    const [selectedChallan, setSelectedChallan] = useState(null)
     const [feedbackMessage, setFeedbackMessage] = useState('')
+    const [loadError, setLoadError] = useState('')
+    const [showForm, setShowForm] = useState(false)
+    const [form, setForm] = useState(EMPTY_FORM)
+    const [saving, setSaving] = useState(false)
+
+    const notify = (message) => {
+        setFeedbackMessage(message)
+        setTimeout(() => setFeedbackMessage(''), 4000)
+    }
+
+    const loadData = async () => {
+        setLoading(true)
+        setLoadError('')
+        const res = financeView || (live && FINANCE_ROLES.includes(role))
+            ? await proService.getChallansForFinance()
+            : await proService.getChallans()
+        if (res.success && Array.isArray(res.data)) {
+            setChallans(res.data)
+        } else {
+            setChallans([])
+            setLoadError(res.error || 'Could not load the challan register.')
+        }
+        setLoading(false)
+    }
 
     useEffect(() => {
-        if (isLiveApiEnabled()) return
-        localStorage.setItem('pro_challans_records', JSON.stringify(challans))
-    }, [challans])
+        loadData()
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
 
     const filteredChallans = useMemo(() => {
         return challans.filter((c) => {
             const matchesStatus = statusFilter === 'ALL' || c.verificationStatus === statusFilter
             const q = searchQuery.toLowerCase().trim()
+            const has = (value) => String(value || '').toLowerCase().includes(q)
             const matchesSearch =
                 !q ||
-                c.challanNumber.toLowerCase().includes(q) ||
-                c.statutoryPurpose.toLowerCase().includes(q) ||
-                c.linkedFinanceVoucherId.toLowerCase().includes(q) ||
-                c.issuingDepartment.toLowerCase().includes(q)
+                has(c.challanNumber) ||
+                has(c.statutoryPurpose) ||
+                has(c.linkedFinanceVoucherId) ||
+                has(c.issuingDepartment)
 
             return matchesStatus && matchesSearch
         })
     }, [challans, statusFilter, searchQuery])
 
-    const handleVerify = (id) => {
-        if (isLiveApiEnabled()) {
-            setFeedbackMessage('Live challan verification has no FastAPI collection yet. Use Permits / Affiliations.')
-            setTimeout(() => setFeedbackMessage(''), 4000)
+    const handleVerify = async (row) => {
+        const res = await proService.verifyChallan(row.id, {
+            verifiedBy: actorLabel(auth, 'Finance'),
+            linkedFinanceVoucherId: row.linkedFinanceVoucherId,
+        })
+        if (!res.success) {
+            notify(res.error || 'Could not verify the challan.')
             return
         }
-        setChallans((prev) =>
-            prev.map((c) => {
-                if (c.id === id) {
-                    return {
-                        ...c,
-                        verificationStatus: 'Verified with Finance',
-                        verifiedBy: 'A. Ramanathan (Account Head)',
-                        verifiedDate: new Date().toISOString().split('T')[0],
-                    }
-                }
-                return c
-            })
-        )
-        setFeedbackMessage('Challan reconciled and verified against Finance accounts ledger.')
-        setTimeout(() => setFeedbackMessage(''), 4000)
+        setChallans((prev) => prev.map((c) => (c.id === row.id ? { ...c, ...res.data } : c)))
+        notify('Challan reconciled and verified against the Finance ledger.')
+    }
+
+    const handleCreate = async (event) => {
+        event.preventDefault()
+        setSaving(true)
+        const res = await proService.createChallan(form)
+        setSaving(false)
+        if (!res.success) {
+            notify(typeof res.error === 'string' ? res.error : 'Please complete all required challan fields.')
+            return
+        }
+        setChallans((prev) => [res.data, ...prev])
+        setForm(EMPTY_FORM)
+        setShowForm(false)
+        notify('Challan recorded and sent to Finance for audit.')
     }
 
     const columns = [
@@ -176,7 +148,7 @@ const ProChallans = () => {
             required: true,
             render: (row) => (
                 <div className='font-mono font-bold text-xs text-slate-900'>
-                    ₹{row.amount.toLocaleString('en-IN')}
+                    ₹{Number(row.amount || 0).toLocaleString('en-IN')}
                     <div className='text-[10px] text-slate-400 font-normal'>Paid: {row.paymentDate}</div>
                 </div>
             ),
@@ -205,14 +177,18 @@ const ProChallans = () => {
             render: (row) => (
                 <div className='flex items-center gap-2'>
                     {row.verificationStatus !== 'Verified with Finance' ? (
+                        !canVerify ? (
+                            <span className='text-[11px] font-semibold text-amber-700'>Awaiting Finance</span>
+                        ) : (
                         <button
                             type='button'
-                            onClick={() => handleVerify(row.id)}
+                            onClick={() => handleVerify(row)}
                             className='inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-teal-600 text-white hover:bg-teal-700 font-semibold transition-colors shadow-xs'
                         >
                             <Check className='w-3 h-3' />
                             Reconcile &amp; Verify
                         </button>
+                        )
                     ) : (
                         <span className='text-[11px] font-semibold text-emerald-700 flex items-center gap-1'>
                             <CheckCircle2 className='w-3.5 h-3.5 text-emerald-600' />
@@ -223,29 +199,6 @@ const ProChallans = () => {
             ),
         },
     ]
-
-    if (live) {
-        return (
-            <section className='space-y-4 p-1'>
-                <IntegrationNotice
-                    state='mock'
-                    title='Treasury challans are not a live FastAPI collection'
-                    description='Browser challan ledger is disabled in live mode. Track statutory fees via Permits and Affiliations until a dedicated challans API exists.'
-                />
-                <FeedbackState
-                    kind='empty'
-                    title='No live challan register'
-                    description='Use PRO Permits / Affiliations for government filings that are persisted on the server.'
-                    action={(
-                        <div className='flex flex-wrap justify-center gap-3'>
-                            <NavLink to='/pro/permits' className='rounded-md bg-[#515DEF] px-4 py-2 text-sm font-semibold text-white'>Open permits</NavLink>
-                            <NavLink to='/pro/affiliations' className='rounded-md border border-[#515DEF] px-4 py-2 text-sm font-semibold text-[#515DEF]'>Open affiliations</NavLink>
-                        </div>
-                    )}
-                />
-            </section>
-        )
-    }
 
     return (
         <section className='space-y-6 p-1'>
@@ -264,7 +217,33 @@ const ProChallans = () => {
                             Direct linkage between PRO government filings, treasury challans, and the Central Finance Department's accounts payable ledger.
                         </p>
                     </div>
+                    <div className='flex items-center gap-2'>
+                        <button
+                            type='button'
+                            onClick={loadData}
+                            className='inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50'
+                        >
+                            <RefreshCw className='w-3.5 h-3.5' />
+                            Refresh
+                        </button>
+                        {canRecord && (
+                            <button
+                                type='button'
+                                onClick={() => setShowForm(true)}
+                                className='inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-700'
+                            >
+                                <Plus className='w-3.5 h-3.5' />
+                                Record challan
+                            </button>
+                        )}
+                    </div>
                 </div>
+
+                {loadError && (
+                    <div className='mt-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800'>
+                        {loadError}
+                    </div>
+                )}
 
                 {feedbackMessage && (
                     <div className='mt-4 p-3 rounded-xl bg-teal-50 border border-teal-200 text-xs font-semibold text-teal-800 flex items-center gap-2'>
@@ -317,10 +296,63 @@ const ProChallans = () => {
                     <DataTable
                         columns={columns}
                         data={filteredChallans}
-                        emptyMessage='No treasury challans match the current criteria.'
+                        emptyMessage={loading ? 'Loading challans...' : 'No treasury challans match the current criteria.'}
                     />
                 </div>
             </div>
+
+            {showForm && (
+                <div className='fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4'>
+                    <form onSubmit={handleCreate} className='w-full max-w-xl rounded-2xl bg-white p-6 shadow-xl space-y-4'>
+                        <div className='flex items-center justify-between'>
+                            <h2 className='text-base font-bold text-slate-900'>Record treasury challan</h2>
+                            <button type='button' onClick={() => setShowForm(false)} className='text-slate-400 hover:text-slate-700'>
+                                <X className='w-4 h-4' />
+                            </button>
+                        </div>
+                        <div className='grid grid-cols-1 md:grid-cols-2 gap-3 text-xs'>
+                            {[
+                                ['challanNumber', 'Challan number *', 'text'],
+                                ['paymentDate', 'Payment date *', 'date'],
+                                ['issuingDepartment', 'Issuing department *', 'text'],
+                                ['amount', 'Amount (INR) *', 'number'],
+                                ['bankTreasuryBranch', 'Bank / treasury branch', 'text'],
+                                ['linkedFinanceVoucherId', 'Finance voucher id', 'text'],
+                                ['permitRef', 'Linked permit / affiliation id', 'text'],
+                            ].map(([key, label, type]) => (
+                                <label key={key} className='flex flex-col gap-1 font-semibold text-slate-600'>
+                                    {label}
+                                    <input
+                                        type={type}
+                                        min={type === 'number' ? '1' : undefined}
+                                        step={type === 'number' ? '0.01' : undefined}
+                                        value={form[key]}
+                                        onChange={(e) => setForm((prev) => ({ ...prev, [key]: e.target.value }))}
+                                        className='rounded-xl border border-slate-200 px-3 py-2 font-normal text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-teal-500'
+                                    />
+                                </label>
+                            ))}
+                            <label className='flex flex-col gap-1 font-semibold text-slate-600 md:col-span-2'>
+                                Statutory purpose *
+                                <textarea
+                                    rows={2}
+                                    value={form.statutoryPurpose}
+                                    onChange={(e) => setForm((prev) => ({ ...prev, statutoryPurpose: e.target.value }))}
+                                    className='rounded-xl border border-slate-200 px-3 py-2 font-normal text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-teal-500'
+                                />
+                            </label>
+                        </div>
+                        <div className='flex justify-end gap-2'>
+                            <button type='button' onClick={() => setShowForm(false)} className='rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700'>
+                                Cancel
+                            </button>
+                            <button type='submit' disabled={saving} className='rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-60'>
+                                {saving ? 'Saving...' : 'Save challan'}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
         </section>
     )
 }

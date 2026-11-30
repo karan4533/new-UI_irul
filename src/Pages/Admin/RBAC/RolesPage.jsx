@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Save, ShieldCheck } from 'lucide-react'
 import { toast } from 'react-toastify'
 import {
@@ -25,6 +25,8 @@ import { paginateRows } from '../../../Common/ui/dataTableState'
 import { getAdminRolePermissions, listAdminRoles } from '../../../services/api/adminUsersApiService'
 import { isLiveApiEnabled } from '../../../services/api/tokenStore'
 import { getRolePermissions } from '../../../services/api/rbacApiService'
+
+const emptyDraft = () => buildDefaultRolePermissions(false)
 
 const EDITABLE_ROLES = ['teacher', 'coordinator']
 const ENFORCED_MODULE_KEYS = ['lessonPlans', 'taskManagement', 'unitTests', 'markEntry', 'deliverables']
@@ -173,6 +175,7 @@ const LiveRolesCatalog = () => {
 }
 
 const DemoRolesPage = () => {
+    const live = isLiveApiEnabled()
     const roles = getAllRolesForManagement()
     const [selectedRole, setSelectedRole] = useState('teacher')
     const [savedPermissions, setSavedPermissions] = useState(emptyDraft)

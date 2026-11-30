@@ -27,6 +27,8 @@ const FileRoomRoutes = () => {
             <Route path="/file-room/reports-activity" element={<FileRoomReportsActivity />} />
             <Route path="/file-room/activity-reports" element={<FileRoomReportsActivity />} />
             <Route path="/file-room/reports" element={<FileRoomReportsActivity />} />
+            {/* Sidebar entry "Reports & Analytics" */}
+            <Route path="/file-room/reports-analytics" element={<FileRoomReportsActivity />} />
             <Route path="/file-room/attendance-and-leave" element={<AttendanceAndLeaveWorkspace defaultTab="overview" />} />
             <Route path="/file-room/escalation-management" element={<EscalationListPage roleKey="fileroom" />} />
             <Route path="/file-room/escalation-management/add-escalation" element={<AddEscalationPage roleKey="fileroom" />} />

@@ -17,6 +17,9 @@ import {
 } from 'lucide-react'
 import { DataTable, StatusBadge } from '../../Common/ui'
 import { cctvService } from '../../services/modules/cctvService'
+import { useAuth } from '../../context/AuthContext'
+import { demoValue, actorLabel } from '../../Common/liveDefaults'
+import useBusDirectory from './useBusDirectory'
 
 const ROUTES = [
     'All Routes',
@@ -28,10 +31,17 @@ const ROUTES = [
 ]
 
 const CctvBusLastDrop = () => {
+    const auth = useAuth()
+    const me = actorLabel(auth, 'Camera Room')
+    const directory = useBusDirectory()
     const [drops, setDrops] = useState([])
     const [loading, setLoading] = useState(true)
     const [searchQuery, setSearchQuery] = useState('')
     const [selectedRoute, setSelectedRoute] = useState('All Routes')
+    const routeFilterOptions = useMemo(() => {
+        if (!directory.live) return ROUTES
+        return ['All Routes', ...new Set([...directory.routeOptions, ...drops.map((d) => d.routeNo)].filter(Boolean))]
+    }, [directory.live, directory.routeOptions, drops])
     const [complianceFilter, setComplianceFilter] = useState('ALL')
     const [showCreateModal, setShowCreateModal] = useState(false)
     const [selectedDrop, setSelectedDrop] = useState(null)
@@ -39,16 +49,16 @@ const CctvBusLastDrop = () => {
 
     const [form, setForm] = useState({
         date: new Date().toISOString().split('T')[0],
-        busNo: 'BUS-04',
-        routeNo: 'ROUTE-04',
-        driverName: 'K. Murugan',
-        conductorName: 'M. Selvam',
-        totalStudentsDropped: 30,
-        lastStopName: 'School Campus Main Gate',
-        scheduledTime: '04:30 PM',
-        actualDropTime: '04:38 PM',
-        emptyBusVerified: true,
-        remarks: 'All students safely handed over at designated drop points; bus cabin inspected and locked.',
+        busNo: demoValue('BUS-04'),
+        routeNo: demoValue('ROUTE-04'),
+        driverName: demoValue('K. Murugan'),
+        conductorName: demoValue('M. Selvam'),
+        totalStudentsDropped: demoValue(30, ''),
+        lastStopName: demoValue('School Campus Main Gate'),
+        scheduledTime: demoValue('04:30 PM'),
+        actualDropTime: demoValue('04:38 PM'),
+        emptyBusVerified: demoValue(true, false),
+        remarks: demoValue('All students safely handed over at designated drop points; bus cabin inspected and locked.'),
     })
 
     const loadData = async () => {
@@ -115,19 +125,19 @@ const CctvBusLastDrop = () => {
                 setTimeout(() => setFeedbackMessage(''), 4000)
                 setForm({
                     date: new Date().toISOString().split('T')[0],
-                    busNo: 'BUS-04',
-                    routeNo: 'ROUTE-04',
-                    driverName: 'K. Murugan',
-                    conductorName: 'M. Selvam',
-                    totalStudentsDropped: 30,
-                    lastStopName: 'School Campus Main Gate',
-                    scheduledTime: '04:30 PM',
-                    actualDropTime: '04:38 PM',
-                    emptyBusVerified: true,
-                    remarks: 'All students safely handed over at designated drop points; bus cabin inspected and locked.',
+                    busNo: demoValue('BUS-04'),
+                    routeNo: demoValue('ROUTE-04'),
+                    driverName: demoValue('K. Murugan'),
+                    conductorName: demoValue('M. Selvam'),
+                    totalStudentsDropped: demoValue(30, ''),
+                    lastStopName: demoValue('School Campus Main Gate'),
+                    scheduledTime: demoValue('04:30 PM'),
+                    actualDropTime: demoValue('04:38 PM'),
+                    emptyBusVerified: demoValue(true, false),
+                    remarks: demoValue('All students safely handed over at designated drop points; bus cabin inspected and locked.'),
                 })
             } else {
-                alert(`Error: ${res.error?.message || 'Failed to record last drop'}`)
+                alert(`Error: ${typeof res.error === 'string' ? res.error : res.error?.message || 'Failed to record last drop'}`)
             }
         } catch (err) {
             console.error('Error logging last drop:', err)
@@ -136,7 +146,7 @@ const CctvBusLastDrop = () => {
 
     const handleVerifyDrop = async (drop) => {
         try {
-            const res = await cctvService.verifyBusLastDrop(drop.id)
+            const res = await cctvService.verifyBusLastDrop(drop.id, { verifiedBy: me })
             if (res.success) {
                 setDrops((prev) => prev.map((d) => (d.id === drop.id ? { ...d, emptyBusVerified: true } : d)))
                 setFeedbackMessage(`Empty bus inspection certified for ${drop.busNo}.`)
@@ -380,7 +390,7 @@ const CctvBusLastDrop = () => {
                         onChange={(e) => setSelectedRoute(e.target.value)}
                         className='px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-teal-500'
                     >
-                        {ROUTES.map((r) => (
+                        {routeFilterOptions.map((r) => (
                             <option key={r} value={r}>{r}</option>
                         ))}
                     </select>
@@ -452,8 +462,18 @@ const CctvBusLastDrop = () => {
                                     <input
                                         type='text'
                                         required
+                                        list='cctv-bus-options'
                                         value={form.busNo}
-                                        onChange={(e) => setForm({ ...form, busNo: e.target.value })}
+                                        onChange={(e) => {
+                                            const busNo = e.target.value
+                                            const suggestion = directory.live ? directory.suggestForBus(busNo) : {}
+                                            setForm((prev) => ({
+                                                ...prev,
+                                                busNo,
+                                                routeNo: suggestion.routeNo || prev.routeNo,
+                                                driverName: suggestion.driverName || prev.driverName,
+                                            }))
+                                        }}
                                         className='w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:ring-2 focus:ring-teal-500 focus:outline-hidden'
                                     />
                                 </div>
@@ -465,6 +485,7 @@ const CctvBusLastDrop = () => {
                                     <input
                                         type='text'
                                         required
+                                        list='cctv-route-options'
                                         value={form.routeNo}
                                         onChange={(e) => setForm({ ...form, routeNo: e.target.value })}
                                         className='w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:ring-2 focus:ring-teal-500 focus:outline-hidden'
@@ -476,7 +497,7 @@ const CctvBusLastDrop = () => {
                                         type='number'
                                         required
                                         value={form.totalStudentsDropped}
-                                        onChange={(e) => setForm({ ...form, totalStudentsDropped: Number(e.target.value) })}
+                                        onChange={(e) => setForm({ ...form, totalStudentsDropped: e.target.value === '' ? '' : Number(e.target.value) })}
                                         className='w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:ring-2 focus:ring-teal-500 focus:outline-hidden font-mono'
                                     />
                                 </div>
@@ -488,10 +509,14 @@ const CctvBusLastDrop = () => {
                                     <input
                                         type='text'
                                         required
+                                        list='cctv-driver-options'
                                         value={form.driverName}
                                         onChange={(e) => setForm({ ...form, driverName: e.target.value })}
                                         className='w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:ring-2 focus:ring-teal-500 focus:outline-hidden'
                                     />
+                                    <datalist id='cctv-bus-options'>{directory.busOptions.map((b) => <option key={b} value={b} />)}</datalist>
+                                    <datalist id='cctv-route-options'>{directory.routeOptions.map((r) => <option key={r} value={r} />)}</datalist>
+                                    <datalist id='cctv-driver-options'>{directory.driverOptions.map((d) => <option key={d} value={d} />)}</datalist>
                                 </div>
                                 <div>
                                     <label className='block text-xs font-semibold text-slate-700 mb-1'>Conductor Full Name *</label>

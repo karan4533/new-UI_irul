@@ -83,6 +83,11 @@ export const LEAVE_ROUTE_CONFIG = {
         receivedList: '/pro/leave-request/received',
         receivedView: '/pro/leave-request/received/view',
     },
+    cctv: {
+        myList: '/cctv/leave-request/my-requests',
+        add: '/cctv/leave-request/my-requests/add',
+        myView: '/cctv/leave-request/my-requests/view',
+    },
     librarian: {
         myList: '/librarian/leave-request/my-requests',
         add: '/librarian/leave-request/my-requests/add',
@@ -232,6 +237,11 @@ export const LEAVE_APPROVER_CONFIG = {
         submitHint: 'This request will be sent to Director for approval.',
     },
     [ROLES.PRO]: {
+        approverRole: ROLES.DIRECTOR,
+        requestedToLabel: 'Director',
+        submitHint: 'This request will be sent to Director for approval.',
+    },
+    [ROLES.CCTV]: {
         approverRole: ROLES.DIRECTOR,
         requestedToLabel: 'Director',
         submitHint: 'This request will be sent to Director for approval.',

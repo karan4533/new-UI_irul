@@ -77,6 +77,7 @@ const OperationalBriefing = ({
     queues,
     quickActions,
     lastUpdated = 'Demo snapshot · 27 Oct 2026, 09:00 IST',
+    live = false,
 }) => (
     <section className='space-y-5'>
         <PageHeader
@@ -86,11 +87,13 @@ const OperationalBriefing = ({
             meta={<span>Reporting period: Current academic year</span>}
         />
 
-        <IntegrationNotice
-            state='demo'
-            title='Sample operational data'
-            description={`These figures are a labelled UI dataset, not live backend totals. Provenance: ${lastUpdated}.`}
-        />
+        {live ? null : (
+            <IntegrationNotice
+                state='demo'
+                title='Sample operational data'
+                description={`These figures are a labelled UI dataset, not live backend totals. Provenance: ${lastUpdated}.`}
+            />
+        )}
 
         <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4'>
             {metrics.map((metric) => <MetricCard key={metric.label} metric={metric} />)}

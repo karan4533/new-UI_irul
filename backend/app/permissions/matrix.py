@@ -32,6 +32,7 @@ FRONTEND_ROLES: list[tuple[str, str]] = [
     ("driver", "Driver"),
     ("fileroom", "File Room"),
     ("cctv", "CCTV Room"),
+    ("hostelwarden", "Hostel Warden"),
 ]
 
 MD_EXTRA_ROLES: list[tuple[str, str]] = [
@@ -299,7 +300,12 @@ ROLE_PERMISSIONS.update(
             )
         ),
         # CCTV Room: camera register + footage-request / daily status ops collections.
-        "cctv": list(dict.fromkeys([*_CORE, "ops.read", "ops.write"])),
+        # Sidebar ops (helpdesk, stores, file room, lost & found) + activity trail, like PRO; the
+        # front-office role gates in services/front_office.py limit it to the store gate-pass registers.
+        "cctv": list(dict.fromkeys([*_CORE, "ops.read", "ops.write", "audit.read", "frontoffice.read"])),
+        # Hostel Warden: hostel assignments + payments (ops, service-gated to this role) and the student
+        # roster to assign beds. Leave / announcements / activities come from the shared loops below.
+        "hostelwarden": list(dict.fromkeys([*_CORE, "students.read"])),
     }
 )
 
@@ -436,6 +442,8 @@ _OPS_ROLES = {
     # Front Office / PRO use ops collections from the sidebar (visitors, stores, file room, tickets).
     "prm",
     "pro",
+    # Hostel Warden: hostel-assignments / hostel-payments (ops_collections gates the rows to this role).
+    "hostelwarden",
 }
 for _code, _perms in ROLE_PERMISSIONS.items():
     if _code in _OPS_ROLES:
@@ -454,6 +462,8 @@ _CAMPUS_AUDIT_WRITERS = {
     "processauditor",
     "qualityauditor",
     "admin",
+    # Auditee department: may answer RCA/ATR on its own observations only (services/campus_audit_collections.py).
+    "cctv",
 }
 _CAMPUS_AUDIT_READERS = _CAMPUS_AUDIT_WRITERS | {
     "jointdirector",
