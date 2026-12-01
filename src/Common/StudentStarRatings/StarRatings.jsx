@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { EllipsisIcon, ChevronLeft, ChevronRight, Plus, Download, Trophy, Star } from 'lucide-react'
 import Dropdown from '../CommonComponents/Dropdown'
@@ -10,27 +10,46 @@ import { useStarRatingsRouteBase } from './useStarRatingsRouteBase'
 import {
     ACADEMIC_YEARS,
     RATING_CATEGORY,
+    SOM_RATINGS_UPDATED_EVENT,
     SOY_MONTH_COUNT,
-    getAvailableSomMonths,
     getClassSectionOptions,
     getConsolidatedSoyRatings,
+    getDefaultSomMonth,
+    getSomMonthOptions,
     getSomRatings,
     getStarOfMonth,
     getStarOfYear,
+    hydrateSomRatingsFromApi,
+    hydrateStarRosterFromApi,
 } from './studentStarRatingsData'
 
 const StarRatings = ({ view = 'som' }) => {
     const routeBase = useStarRatingsRouteBase()
     const isSom = view === 'som'
-    const months = useMemo(() => getAvailableSomMonths(), [])
-    const classSectionOptions = useMemo(() => getClassSectionOptions(), [])
+    const [revision, setRevision] = useState(0)
+    const months = useMemo(() => getSomMonthOptions(), [])
+    const classSectionOptions = useMemo(() => getClassSectionOptions(), [revision])
     const [search, setSearch] = useState('')
     const [classSection, setClassSection] = useState('')
-    const [selectedMonth, setSelectedMonth] = useState(months[months.length - 1] ?? '')
+    const [selectedMonth, setSelectedMonth] = useState(() => getDefaultSomMonth())
     const [academicYear, setAcademicYear] = useState(ACADEMIC_YEARS[0])
     const [exportModal, setExportModal] = useState(false)
     const [editRequestModal, setEditRequestModal] = useState(false)
     const [deleteRequestModal, setDeleteRequestModal] = useState(false)
+
+    useEffect(() => {
+        let cancelled = false
+        const refresh = () => {
+            if (!cancelled) setRevision((value) => value + 1)
+        }
+        Promise.all([hydrateSomRatingsFromApi({ force: true }), hydrateStarRosterFromApi({ force: true })])
+            .finally(refresh)
+        window.addEventListener(SOM_RATINGS_UPDATED_EVENT, refresh)
+        return () => {
+            cancelled = true
+            window.removeEventListener(SOM_RATINGS_UPDATED_EVENT, refresh)
+        }
+    }, [])
 
     const somRatings = useMemo(() => {
         return getSomRatings().filter((item) => {
@@ -44,11 +63,11 @@ const StarRatings = ({ view = 'som' }) => {
                 || item.ratingId.toLowerCase().includes(query)
             return matchesMonth && matchesClass && matchesSearch
         })
-    }, [selectedMonth, classSection, search])
+    }, [selectedMonth, classSection, search, revision])
 
     const soyRatings = useMemo(
         () => getConsolidatedSoyRatings(academicYear),
-        [academicYear],
+        [academicYear, revision],
     )
 
     const filteredSoyRatings = useMemo(() => {
@@ -63,23 +82,23 @@ const StarRatings = ({ view = 'som' }) => {
 
     const starOfMonth = useMemo(
         () => (selectedMonth ? getStarOfMonth(selectedMonth) : null),
-        [selectedMonth],
+        [selectedMonth, revision],
     )
 
     const starOfYear = useMemo(
         () => getStarOfYear(academicYear),
-        [academicYear],
+        [academicYear, revision],
     )
     const soyRows = useMemo(
         () => getConsolidatedSoyRatings(academicYear).map((entry, index) => ({ ...entry, rank: index + 1 })),
-        [academicYear],
+        [academicYear, revision],
     )
 
     const clearFilters = () => {
         setSearch('')
         setClassSection('')
         if (isSom) {
-            setSelectedMonth(months[months.length - 1] ?? '')
+            setSelectedMonth(getDefaultSomMonth())
         } else {
             setAcademicYear(ACADEMIC_YEARS[0])
         }

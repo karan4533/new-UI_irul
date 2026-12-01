@@ -18,11 +18,13 @@ import {
     removeTeacherAllocation,
 } from './teacherAllocationData'
 import { useTeacherAllocationData } from './useTeacherAllocationData'
+import { useLiveCatalogLists } from '../../../Common/RBAC/useLiveCatalogLists'
 
 const filterInputClass =
     'text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full bg-white'
 
 const TeacherAllocationList = () => {
+    const { classes: catalogClasses, subjects: catalogSubjects } = useLiveCatalogLists({ classes: GRADES, subjects: SUBJECTS })
     useTeacherAllocationData()
     const location = useLocation()
     const routeBase = location.pathname.startsWith('/admin') ? '/admin/academic/teacher-allocation' : ROUTE_BASE
@@ -112,7 +114,7 @@ const TeacherAllocationList = () => {
                             className={filterInputClass}
                         >
                             <option value=''>All</option>
-                            {GRADES.map((item) => (
+                            {catalogClasses.map((item) => (
                                 <option key={item} value={item}>{item}</option>
                             ))}
                         </select>
@@ -126,7 +128,7 @@ const TeacherAllocationList = () => {
                             className={filterInputClass}
                         >
                             <option value=''>All</option>
-                            {SUBJECTS.map((item) => (
+                            {catalogSubjects.map((item) => (
                                 <option key={item} value={item}>{item}</option>
                             ))}
                         </select>

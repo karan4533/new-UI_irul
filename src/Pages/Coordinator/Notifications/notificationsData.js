@@ -1,3 +1,4 @@
+import { isLiveAcademics, readLiveRecords, writeLiveRecords } from '../../../services/api/academicsLiveRecords.js'
 export const NOTIFICATION_TYPES = ['General', 'Exam', 'Event', 'Holiday', 'Announcement']
 
 export const typeBadgeColor = {
@@ -9,6 +10,7 @@ export const typeBadgeColor = {
 }
 
 const STORAGE_KEY = 'teacher-notifications'
+const LIVE_COLLECTION = 'coordinator-notifications'
 
 const DEFAULT_NOTIFICATIONS = [
     {
@@ -117,10 +119,15 @@ const DEFAULT_NOTIFICATIONS = [
 ]
 
 export const saveNotifications = (records) => {
+    if (isLiveAcademics()) {
+        writeLiveRecords(LIVE_COLLECTION, records)
+        return
+    }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(records))
 }
 
 export const getNotifications = () => {
+    if (isLiveAcademics()) return readLiveRecords(LIVE_COLLECTION)
     try {
         const stored = localStorage.getItem(STORAGE_KEY)
         if (stored) return JSON.parse(stored)

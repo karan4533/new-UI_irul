@@ -1,6 +1,7 @@
 import React from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { DAYS, SUBJECTS, createTimelineRow } from '../examinationTimetableData'
+import { useLiveCatalogLists } from '../../../../Common/RBAC/useLiveCatalogLists'
 
 const selectClass =
     'text-sm font-normal text-[#1E1E1E] border border-[#D9D9D9] rounded-md px-2 py-3 w-full bg-white'
@@ -9,6 +10,7 @@ const inputClass =
     'text-sm font-normal text-[#1E1E1E] border border-[#D9D9D9] rounded-md px-2 py-3 w-full'
 
 const ExamTimelineEditor = ({ timelines, onChange, readOnly = false }) => {
+    const { subjects: catalogSubjects } = useLiveCatalogLists({ subjects: SUBJECTS })
     const updateRow = (index, key, value) => {
         onChange(
             timelines.map((row, rowIndex) =>
@@ -83,7 +85,7 @@ const ExamTimelineEditor = ({ timelines, onChange, readOnly = false }) => {
                                             className={selectClass}
                                         >
                                             <option value=''>Select subject</option>
-                                            {SUBJECTS.map((subject) => (
+                                            {catalogSubjects.map((subject) => (
                                                 <option key={subject} value={subject}>{subject}</option>
                                             ))}
                                         </select>

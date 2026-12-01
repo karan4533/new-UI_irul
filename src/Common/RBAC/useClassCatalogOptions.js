@@ -4,6 +4,7 @@ import {
     getClasses,
     getSections,
     getSectionsForClass,
+    getSubjects,
 } from './academicsCatalogData'
 import {
     canUseClassDetailsApi,
@@ -15,6 +16,7 @@ const readSnapshot = (className = '') => ({
     classes: getClasses(),
     sections: className ? getSectionsForClass(className) : getSections(),
     allSections: getSections(),
+    subjects: getSubjects(),
 })
 
 /**
@@ -89,6 +91,7 @@ export const useClassCatalogOptions = (selectedClassName = '') => {
         classes: snapshot.classes,
         sections: snapshot.sections,
         allSections: snapshot.allSections,
+        subjects: snapshot.subjects,
         status,
         error,
         reload,

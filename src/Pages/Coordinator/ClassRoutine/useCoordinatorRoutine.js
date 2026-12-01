@@ -1,5 +1,8 @@
+import { useEffect, useState } from 'react'
 import { useAuth } from '../../../context/AuthContext'
 import { canUseAcademicsApi } from '../../../services/api/academicsApiService'
+import { loadClassDirectory } from '../../../services/api/classDetailsApiService'
+import { listStudents } from '../../../services/api/studentApiService'
 import { readAcademicsCollection } from '../../../services/api/academicsLiveCollection'
 import { useAcademicsLiveCollection } from '../../../services/api/useAcademicsLiveCollection'
 import { buildLiveWeeklyView } from '../../Teacher/ClassRoutine/classRoutineData'
@@ -14,7 +17,7 @@ const cleanClass = (value) => String(value || '').replace(/^(grade|class)\s*/i, 
 const classIdOf = (className, section) => [cleanClass(className), String(section || '').trim()].filter(Boolean).join('-')
 
 /** Every class-section that appears on a live class timetable, in numeric order. */
-const liveClasses = (rows) => {
+const liveClasses = (rows, rooms, studentCounts) => {
     const seen = new Map()
     rows.forEach((row) => {
         ;(Array.isArray(row.timelines) ? row.timelines : []).forEach((timeline) => {
@@ -24,8 +27,9 @@ const liveClasses = (rows) => {
                 id,
                 name: `Class ${id}`,
                 classTeacher: row.ownerTeacherName || '—',
-                room: '—',
-                totalStudents: '—',
+                // Real values from the class directory (section room) and the student roster (count).
+                room: rooms?.get(id) || '—',
+                totalStudents: studentCounts ? (studentCounts.get(id) ?? 0) : '—',
             })
         })
     })
@@ -67,6 +71,40 @@ const liveClassView = (rows, id) => {
 export const useCoordinatorRoutine = () => {
     const { user, employeeId } = useAuth()
     const { version } = useAcademicsLiveCollection('class-timetables')
+    const [rooms, setRooms] = useState(null)
+    const [studentCounts, setStudentCounts] = useState(null)
+
+    useEffect(() => {
+        if (!canUseAcademicsApi()) return undefined
+        let cancelled = false
+        Promise.all([
+            loadClassDirectory().catch(() => null),
+            listStudents().catch(() => null),
+        ]).then(([directory, students]) => {
+            if (cancelled) return
+            if (directory?.records) {
+                const roomMap = new Map()
+                directory.records.forEach((record) => {
+                    ;(record.sections || []).forEach((section) => {
+                        const id = classIdOf(record.className, section.name)
+                        if (id && section.roomNumber) roomMap.set(id, section.roomNumber)
+                    })
+                })
+                setRooms(roomMap)
+            }
+            if (students?.success && Array.isArray(students.data)) {
+                const counts = new Map()
+                students.data.forEach((student) => {
+                    const id = classIdOf(student.className, student.section)
+                    if (id) counts.set(id, (counts.get(id) || 0) + 1)
+                })
+                setStudentCounts(counts)
+            }
+        })
+        return () => {
+            cancelled = true
+        }
+    }, [])
 
     if (!canUseAcademicsApi()) {
         return {
@@ -99,7 +137,7 @@ export const useCoordinatorRoutine = () => {
         },
         ownSchedule: own.schedule,
         ownTimeSlots: own.timeSlots,
-        classes: liveClasses(rows),
+        classes: liveClasses(rows, rooms, studentCounts),
         scheduleFor: (id) => liveClassView(rows, id),
     }
 }

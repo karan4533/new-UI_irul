@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { EllipsisIcon, ChevronLeft, ChevronRight, Plus, Download, Trophy, Star } from 'lucide-react'
 import Dropdown from '../../../Common/CommonComponents/Dropdown'
@@ -9,9 +9,12 @@ import { useAuth } from '../../../context/AuthContext'
 import { canRoleDelete } from '../../../Common/RBAC/actionPermissions'
 import StarRatingDisplay from './Components/StarRatingDisplay'
 import {
-    ACADEMIC_YEARS,
     EMPLOYEE_TYPE_OPTIONS,
-    MOCK_SOM_RATINGS,
+    STAFF_RATINGS_UPDATED_EVENT,
+    getDefaultStaffAcademicYear,
+    getSomRatings,
+    getStaffAcademicYears,
+    hydrateStaffRatingsFromApi,
     RATING_CATEGORY,
     ROUTE_BASE,
     SOY_MONTH_COUNT,
@@ -26,17 +29,38 @@ const StarRatings = ({ view = 'som' }) => {
     const { role } = useAuth()
     const canDelete = canRoleDelete(role)
     const isSom = view === 'som'
-    const months = useMemo(() => getAvailableSomMonths(), [])
+    const [revision, setRevision] = useState(0)
+    const months = useMemo(() => getAvailableSomMonths(), [revision])
+    const academicYearOptions = useMemo(() => getStaffAcademicYears(), [revision])
+
     const [search, setSearch] = useState('')
     const [employeeType, setEmployeeType] = useState('')
     const [selectedMonth, setSelectedMonth] = useState(months[months.length - 1] ?? '')
-    const [academicYear, setAcademicYear] = useState(ACADEMIC_YEARS[0])
+    const [academicYear, setAcademicYear] = useState(() => getDefaultStaffAcademicYear())
     const [exportModal, setExportModal] = useState(false)
     const [editRequestModal, setEditRequestModal] = useState(false)
     const [deleteRequestModal, setDeleteRequestModal] = useState(false)
 
+    useEffect(() => {
+        let cancelled = false
+        const refresh = () => {
+            if (!cancelled) setRevision((value) => value + 1)
+        }
+        hydrateStaffRatingsFromApi({ force: true })
+            .catch(() => null)
+            .finally(() => {
+                refresh()
+                if (!cancelled) setSelectedMonth((prev) => prev || (getAvailableSomMonths().slice(-1)[0] ?? ''))
+            })
+        window.addEventListener(STAFF_RATINGS_UPDATED_EVENT, refresh)
+        return () => {
+            cancelled = true
+            window.removeEventListener(STAFF_RATINGS_UPDATED_EVENT, refresh)
+        }
+    }, [])
+
     const somRatings = useMemo(() => {
-        return MOCK_SOM_RATINGS.filter((item) => {
+        return getSomRatings().filter((item) => {
             const matchesMonth = !selectedMonth || item.month === selectedMonth
             const matchesType = !employeeType || item.employeeType === employeeType
             const query = search.trim().toLowerCase()
@@ -47,11 +71,11 @@ const StarRatings = ({ view = 'som' }) => {
                 || item.ratingId.toLowerCase().includes(query)
             return matchesMonth && matchesType && matchesSearch
         })
-    }, [selectedMonth, employeeType, search])
+    }, [selectedMonth, employeeType, search, revision])
 
     const soyRatings = useMemo(
         () => getConsolidatedSoyRatings(academicYear),
-        [academicYear],
+        [academicYear, revision],
     )
 
     const filteredSoyRatings = useMemo(() => {
@@ -66,12 +90,12 @@ const StarRatings = ({ view = 'som' }) => {
 
     const starOfMonth = useMemo(
         () => (selectedMonth ? getStarOfMonth(selectedMonth) : null),
-        [selectedMonth],
+        [selectedMonth, revision],
     )
 
     const starOfYear = useMemo(
         () => getStarOfYear(academicYear),
-        [academicYear],
+        [academicYear, revision],
     )
 
     const clearFilters = () => {
@@ -80,7 +104,7 @@ const StarRatings = ({ view = 'som' }) => {
         if (isSom) {
             setSelectedMonth(months[months.length - 1] ?? '')
         } else {
-            setAcademicYear(ACADEMIC_YEARS[0])
+            setAcademicYear(getDefaultStaffAcademicYear())
         }
     }
 
@@ -151,7 +175,7 @@ const StarRatings = ({ view = 'som' }) => {
                                 onChange={(e) => setAcademicYear(e.target.value)}
                                 className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full bg-white'
                             >
-                                {ACADEMIC_YEARS.map((year) => (
+                                {academicYearOptions.map((year) => (
                                     <option key={year} value={year}>{year}</option>
                                 ))}
                             </select>

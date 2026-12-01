@@ -11,6 +11,7 @@ import {
     generateTimetableId,
     validateTimetableConflicts,
 } from './classTimetableData'
+import { useLiveCatalogLists } from '../../../Common/RBAC/useLiveCatalogLists'
 
 const inputClass =
     'text-sm font-normal text-[#1E1E1E] border border-[#D9D9D9] rounded-md px-2 py-3 w-full'
@@ -19,6 +20,7 @@ const selectClass =
     'text-sm font-normal text-[#1E1E1E] border border-[#D9D9D9] rounded-md px-2 py-3 w-full bg-white'
 
 const CreateClassTimetable = () => {
+    const { classes: catalogClasses, sections: catalogSections } = useLiveCatalogLists({ classes: GRADES, sections: SECTIONS })
     const navigate = useNavigate()
     const [form, setForm] = useState(() => ({
         ...defaultClassTimetableForm(),
@@ -89,7 +91,7 @@ const CreateClassTimetable = () => {
                             <label htmlFor='class' className='text-base font-medium text-[#1E1E1E]'>Class:</label>
                             <select id='class' value={form.className} onChange={(e) => updateField('className', e.target.value)} className={selectClass}>
                                 <option value=''>Select class</option>
-                                {GRADES.map((grade) => (
+                                {catalogClasses.map((grade) => (
                                     <option key={grade} value={grade}>{grade}</option>
                                 ))}
                             </select>
@@ -98,7 +100,7 @@ const CreateClassTimetable = () => {
                             <label htmlFor='section' className='text-base font-medium text-[#1E1E1E]'>Section:</label>
                             <select id='section' value={form.section} onChange={(e) => updateField('section', e.target.value)} className={selectClass}>
                                 <option value=''>Select section</option>
-                                {SECTIONS.map((section) => (
+                                {catalogSections.map((section) => (
                                     <option key={section} value={section}>{section}</option>
                                 ))}
                             </select>

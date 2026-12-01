@@ -1,7 +1,9 @@
 import { CLASSES, SECTIONS, SUBJECTS } from '../../AssignedClass/assignedClassData'
 import { EXAM_NAMES } from '../EnterMarks/enterMarksData'
+import { isLiveAcademics, readLiveRecords, writeLiveRecords } from '../../../../services/api/academicsLiveRecords.js'
 
 const STORAGE_KEY = 'teacher-result-summary'
+const LIVE_COLLECTION = 'result-summaries'
 
 const formatPassPercentage = (passed, appeared) => {
     if (!appeared) return '0%'
@@ -41,10 +43,15 @@ const buildSummary = ({
 const DEFAULT_RESULT_SUMMARIES = []
 
 export const saveResultSummaries = (records) => {
+    if (isLiveAcademics()) {
+        writeLiveRecords(LIVE_COLLECTION, records)
+        return
+    }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(records))
 }
 
 export const getResultSummaries = () => {
+    if (isLiveAcademics()) return readLiveRecords(LIVE_COLLECTION)
     try {
         const stored = localStorage.getItem(STORAGE_KEY)
         if (stored) return JSON.parse(stored)

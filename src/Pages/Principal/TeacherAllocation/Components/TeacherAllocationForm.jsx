@@ -9,6 +9,7 @@ import {
     createEmptyMappingRow,
     defaultAllocationForm,
 } from '../teacherAllocationData'
+import { useLiveCatalogLists } from '../../../..//Common/RBAC/useLiveCatalogLists'
 
 const inputClass =
     'text-sm font-normal text-[#1E1E1E] border border-[#D9D9D9] rounded-md px-2 py-3 w-full bg-white'
@@ -36,6 +37,7 @@ const TeacherAllocationForm = ({
     showDepartmentDesignation = true,
     showStatus = true,
 }) => {
+    const { classes: catalogClasses, sections: catalogSections, subjects: catalogSubjects } = useLiveCatalogLists({ classes: GRADES, sections: SECTIONS, subjects: SUBJECTS })
     const [formState, setFormState] = useState(() => initialValues ?? defaultAllocationForm())
 
     useEffect(() => {
@@ -150,7 +152,7 @@ const TeacherAllocationForm = ({
                                 className={selectClass}
                             >
                                 <option value=''>--Select--</option>
-                                {GRADES.map((grade) => (
+                                {catalogClasses.map((grade) => (
                                     <option key={grade} value={grade}>{grade}</option>
                                 ))}
                             </select>
@@ -167,7 +169,7 @@ const TeacherAllocationForm = ({
                                 className={selectClass}
                             >
                                 <option value=''>--Select--</option>
-                                {SECTIONS.map((section) => (
+                                {catalogSections.map((section) => (
                                     <option key={section} value={section}>{section}</option>
                                 ))}
                             </select>
@@ -179,7 +181,7 @@ const TeacherAllocationForm = ({
             <div>
                 <h3 className='text-lg font-semibold text-black mb-4'>Teaching Class Allocation</h3>
                 <div className='grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3'>
-                    {GRADES.map((grade) => (
+                    {catalogClasses.map((grade) => (
                         <label
                             key={grade}
                             className={`flex items-center gap-2 rounded-md border px-3 py-2 text-sm ${
@@ -204,7 +206,7 @@ const TeacherAllocationForm = ({
             <div>
                 <h3 className='text-lg font-semibold text-black mb-4'>Subject Allocation</h3>
                 <div className='grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3'>
-                    {SUBJECTS.map((subject) => (
+                    {catalogSubjects.map((subject) => (
                         <label
                             key={subject}
                             className={`flex items-center gap-2 rounded-md border px-3 py-2 text-sm ${
@@ -265,7 +267,7 @@ const TeacherAllocationForm = ({
                                                 className={selectClass}
                                             >
                                                 <option value=''>--Select--</option>
-                                                {GRADES.map((grade) => (
+                                                {catalogClasses.map((grade) => (
                                                     <option key={grade} value={grade}>{grade}</option>
                                                 ))}
                                             </select>
@@ -281,7 +283,7 @@ const TeacherAllocationForm = ({
                                                 className={selectClass}
                                             >
                                                 <option value=''>--Select--</option>
-                                                {SECTIONS.map((section) => (
+                                                {catalogSections.map((section) => (
                                                     <option key={section} value={section}>{section}</option>
                                                 ))}
                                             </select>
@@ -297,7 +299,7 @@ const TeacherAllocationForm = ({
                                                 className={selectClass}
                                             >
                                                 <option value=''>--Select--</option>
-                                                {SUBJECTS.map((subject) => (
+                                                {catalogSubjects.map((subject) => (
                                                     <option key={subject} value={subject}>{subject}</option>
                                                 ))}
                                             </select>

@@ -14,9 +14,11 @@ import {
     addExamTimetable,
     defaultExamTimetableForm,
     generateExamId,
+    hydrateExamTimetablesFromApi,
 } from './examinationTimetableData'
 import { isLiveApiEnabled } from '../../../services/api/tokenStore'
 import { createExam, submitExam } from '../../../services/api/examsApiService'
+import { useLiveCatalogLists } from '../../../Common/RBAC/useLiveCatalogLists'
 
 const inputClass =
     'text-sm font-normal text-[#1E1E1E] border border-[#D9D9D9] rounded-md px-2 py-3 w-full'
@@ -25,6 +27,7 @@ const selectClass =
     'text-sm font-normal text-[#1E1E1E] border border-[#D9D9D9] rounded-md px-2 py-3 w-full bg-white'
 
 const CreateExaminationTimetable = () => {
+    const { classes: catalogClasses, sections: catalogSections } = useLiveCatalogLists({ classes: GRADES, sections: SECTIONS })
     const navigate = useNavigate()
     const [form, setForm] = useState(() => ({
         ...defaultExamTimetableForm(),
@@ -61,48 +64,55 @@ const CreateExaminationTimetable = () => {
 
     const handleSubmit = async () => {
         if (!validate()) return
+        const successMessage = form.status === 'Published'
+            ? 'Examination timetable submitted for Director approval.'
+            : 'Examination timetable saved as draft.'
         try {
-            let approvalId = null
-            let examId = form.examId
-
-            if (isLiveApiEnabled() && form.status === 'Published') {
+            if (isLiveApiEnabled()) {
+                // Live: the backend is the source of truth. Create (draft or submitted), then reload the list.
                 const created = await createExam({
                     examName: form.examName,
-                    className: `${form.className} - ${form.section}`,
+                    className: form.className,
+                    section: form.section,
+                    teacherName: form.teacherName,
                     startDateIso: toIsoDate(form.startDate) || toIsoDate(new Date()),
                     endDateIso: toIsoDate(form.endDate) || toIsoDate(form.startDate) || toIsoDate(new Date()),
                     examType: 'MIDTERM',
+                    timelines: form.timelines,
                 })
                 if (!created.success) {
-                    toast.error(created.error || 'Live exam create failed.')
+                    toast.error(created.error || 'Failed to save the examination timetable.')
                     return
                 }
-                examId = created.data?.id || examId
-                const submitted = await submitExam(examId)
-                if (!submitted.success) {
-                    toast.error(submitted.error || 'Live exam submit for Director approval failed.')
-                    return
+                if (form.status === 'Published') {
+                    const submitted = await submitExam(created.data?.id)
+                    if (!submitted.success) {
+                        // The exam already exists as a draft on the server; do not create it again.
+                        toast.error(
+                            `Saved as draft, but submitting for Director approval failed: ${submitted.error || 'unknown error'}`,
+                        )
+                        await hydrateExamTimetablesFromApi()
+                        navigate(ROUTE_BASE)
+                        return
+                    }
                 }
-                approvalId = submitted.data?.approvalId || created.data?.approvalId || null
-                if (!approvalId) {
-                    toast.warn(
-                        'Exam submitted locally but backend did not return approvalId; Director approve may not persist after re-login.',
-                    )
+                const synced = await hydrateExamTimetablesFromApi()
+                if (!synced.success) {
+                    toast.warn('Saved, but the exam list could not be refreshed. Reload to see it.')
                 }
+                toast.success(successMessage)
+                navigate(ROUTE_BASE)
+                return
             }
 
             addExamTimetable({
                 ...form,
-                id: examId,
-                examId,
-                approvalId,
+                id: form.examId,
+                examId: form.examId,
+                approvalId: null,
                 status: form.status || 'Published',
             })
-            toast.success(
-                form.status === 'Published'
-                    ? 'Examination timetable submitted for Director approval.'
-                    : 'Examination timetable saved as draft.'
-            )
+            toast.success(successMessage)
             navigate(ROUTE_BASE)
         } catch (err) {
             toast.error('Failed to create examination timetable: ' + err.message)
@@ -151,7 +161,7 @@ const CreateExaminationTimetable = () => {
                             <label htmlFor='class' className='text-base font-medium text-[#1E1E1E]'>Class:</label>
                             <select id='class' value={form.className} onChange={(e) => updateField('className', e.target.value)} className={selectClass}>
                                 <option value=''>Select class</option>
-                                {GRADES.map((grade) => (
+                                {catalogClasses.map((grade) => (
                                     <option key={grade} value={grade}>{grade}</option>
                                 ))}
                             </select>
@@ -160,7 +170,7 @@ const CreateExaminationTimetable = () => {
                             <label htmlFor='section' className='text-base font-medium text-[#1E1E1E]'>Section:</label>
                             <select id='section' value={form.section} onChange={(e) => updateField('section', e.target.value)} className={selectClass}>
                                 <option value=''>Select section</option>
-                                {SECTIONS.map((section) => (
+                                {catalogSections.map((section) => (
                                     <option key={section} value={section}>{section}</option>
                                 ))}
                             </select>

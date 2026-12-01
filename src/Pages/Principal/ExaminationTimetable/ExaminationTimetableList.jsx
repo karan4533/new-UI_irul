@@ -16,10 +16,10 @@ import {
     examStatusColor,
     getClassSectionLabel,
     getExamTimetables,
+    hydrateExamTimetablesFromApi,
 } from './examinationTimetableData'
 import { EXAM_TIMETABLE_UPDATED_EVENT } from '../../../Common/ExaminationTimetable/examinationTimetableShared'
 import { isLiveApiEnabled } from '../../../services/api/tokenStore'
-import { listExams } from '../../../services/api/examsApiService'
 import IntegrationNotice from '../../../Common/ui/IntegrationNotice'
 
 const ExaminationTimetableList = () => {
@@ -50,14 +50,14 @@ const ExaminationTimetableList = () => {
             }
             setListSource('syncing')
             setListError('')
-            const res = await listExams()
+            const res = await hydrateExamTimetablesFromApi()
             if (!res.success) {
                 setRecords([])
                 setListSource('failed')
                 setListError(typeof res.error === 'string' ? res.error : 'Failed to load exams from the server.')
                 return
             }
-            setRecords(Array.isArray(res.data) ? res.data : [])
+            setRecords(getExamTimetables())
             setListSource('connected')
         }
         refresh()

@@ -14,6 +14,7 @@ export {
     getClassSectionLabel,
     getExamTimetableById,
     getExamTimetables,
+    hydrateExamTimetablesFromApi,
     saveExamTimetables,
     updateExamApprovalStatus,
 } from '../../../Common/ExaminationTimetable/examinationTimetableShared.js'

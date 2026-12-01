@@ -1,14 +1,16 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import StarRatingInput from './Components/StarRatingInput'
 import { useStarRatingsRouteBase } from './useStarRatingsRouteBase'
 import {
-    ACADEMIC_YEAR_MONTHS,
-    ACADEMIC_YEARS,
     RATING_CATEGORY,
     addSomRating,
     getClassSectionOptions,
+    getDefaultSomMonth,
+    getSomMonthOptions,
     getStudents,
+    hydrateSomRatingsFromApi,
+    hydrateStarRosterFromApi,
 } from './studentStarRatingsData'
 
 const inputClass =
@@ -25,16 +27,34 @@ const AddRatings = () => {
 
     const [classSection, setClassSection] = useState('')
     const [selectedStudentId, setSelectedStudentId] = useState('')
-    const [month, setMonth] = useState(ACADEMIC_YEAR_MONTHS[0])
+    const [month, setMonth] = useState(() => getDefaultSomMonth())
     const [rating, setRating] = useState(0)
     const [description, setDescription] = useState('')
+    const [revision, setRevision] = useState(0)
+    const [saving, setSaving] = useState(false)
+    const [error, setError] = useState('')
 
-    const classSectionOptions = useMemo(() => getClassSectionOptions(), [])
+    const monthOptions = useMemo(() => getSomMonthOptions(), [])
+
+    useEffect(() => {
+        let cancelled = false
+        hydrateStarRosterFromApi({ force: true }).finally(() => {
+            if (!cancelled) setRevision((value) => value + 1)
+        })
+        hydrateSomRatingsFromApi({ force: true }).catch(() => {
+            /* the page still works from the cache; saves re-hydrate first */
+        })
+        return () => {
+            cancelled = true
+        }
+    }, [])
+
+    const classSectionOptions = useMemo(() => getClassSectionOptions(), [revision])
     const studentOptions = useMemo(() => {
         const students = getStudents()
         if (!classSection) return students
         return students.filter((student) => student.classSection === classSection)
-    }, [classSection])
+    }, [classSection, revision])
 
     const selectedStudent = studentOptions.find((student) => student.id === selectedStudentId)
         ?? getStudents().find((student) => student.id === selectedStudentId)
@@ -44,23 +64,28 @@ const AddRatings = () => {
         setSelectedStudentId('')
     }
 
-    const handleSave = () => {
-        if (!selectedStudent || rating < 1) return
-
-        addSomRating({
-            month,
-            academicYear: ACADEMIC_YEARS[0],
-            studentId: selectedStudent.id,
-            studentName: selectedStudent.name,
-            rollNumber: selectedStudent.rollNumber,
-            className: selectedStudent.className,
-            section: selectedStudent.section,
-            rating,
-            description,
-            ratedByRole,
-        })
-
-        navigate(`${routeBase}/star-of-month`)
+    const handleSave = async () => {
+        if (!selectedStudent || rating < 1 || saving) return
+        setSaving(true)
+        setError('')
+        try {
+            await addSomRating({
+                month,
+                studentId: selectedStudent.id,
+                studentName: selectedStudent.name,
+                rollNumber: selectedStudent.rollNumber,
+                className: selectedStudent.className,
+                section: selectedStudent.section,
+                rating,
+                description,
+                ratedByRole,
+            })
+            navigate(`${routeBase}/star-of-month`)
+        } catch (err) {
+            setError(err?.message || 'Could not save the star rating. Please try again.')
+        } finally {
+            setSaving(false)
+        }
     }
 
     return (
@@ -97,7 +122,7 @@ const AddRatings = () => {
                             onChange={(e) => setMonth(e.target.value)}
                             className={selectClass}
                         >
-                            {ACADEMIC_YEAR_MONTHS.map((item) => (
+                            {monthOptions.map((item) => (
                                 <option key={item} value={item}>{item}</option>
                             ))}
                         </select>
@@ -156,6 +181,8 @@ const AddRatings = () => {
                 </div>
             </div>
 
+            {error && <p className='text-sm text-red-600 mt-4'>{error}</p>}
+
             <div className='flex sm:justify-end justify-center gap-x-4 mt-6'>
                 <button
                     type='button'
@@ -167,7 +194,7 @@ const AddRatings = () => {
                 <button
                     type='button'
                     onClick={handleSave}
-                    disabled={!selectedStudent || rating < 1}
+                    disabled={!selectedStudent || rating < 1 || saving}
                     className='bg-[#515DEF] text-white text-sm text-center px-12 py-2 rounded-md border border-[#515DEF] hover:opacity-90 transition-all duration-200 cursor-pointer md:w-auto w-full disabled:opacity-50 disabled:cursor-not-allowed'
                 >
                     Save Changes

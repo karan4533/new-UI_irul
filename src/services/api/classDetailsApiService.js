@@ -3,7 +3,7 @@
  * Adapted from QMIS classDetailsApi for new-UI apiClient envelopes.
  */
 
-import { mirrorApiClassDetails } from '../../Common/RBAC/academicsCatalogData.js'
+import { mirrorApiClassDetails, mirrorApiSubjects } from '../../Common/RBAC/academicsCatalogData.js'
 import { apiClient } from './apiClient.js'
 import { getAccessToken, isLiveApiEnabled } from './tokenStore.js'
 
@@ -94,6 +94,10 @@ export async function loadClassDirectory({ academicYearId = '', includeInactive 
         sections: record.sections.filter((section) => section.isActive),
       }))
     mirrorApiClassDetails(mirrored)
+    // Subject dropdowns read the same mirror; a masters failure must not fail the class directory load.
+    listSubjects()
+      .then((rows) => mirrorApiSubjects(rows.map((row) => row.name)))
+      .catch(() => {})
   }
   return { years: yearList, records, filtered }
 }

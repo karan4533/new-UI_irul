@@ -9,8 +9,10 @@ import {
     getClassTimetables,
     getClassSectionLabel,
 } from '../classTimetableData'
+import { useLiveCatalogLists } from '../../../../Common/RBAC/useLiveCatalogLists'
 
 const EditClassTimetableModal = ({ open, onClose, record, onSaved }) => {
+    const { subjects: catalogSubjects } = useLiveCatalogLists({ subjects: SUBJECTS })
     const [timelines, setTimelines] = useState(() => (record?.timelines ? [...record.timelines] : []))
 
     if (!open || !record) return null
@@ -30,7 +32,7 @@ const EditClassTimetableModal = ({ open, onClose, record, onSaved }) => {
                 id: `TL-${Date.now()}`,
                 periodNumber: String(prev.length + 1),
                 day: DAYS[0] || 'Monday',
-                subject: SUBJECTS[0] || 'English',
+                subject: catalogSubjects[0] || 'English',
                 teacher: TEACHERS[0] || 'Mr. Ravi Kumar',
                 startTime: '09:00',
                 endTime: '09:45',
@@ -135,7 +137,7 @@ const EditClassTimetableModal = ({ open, onClose, record, onSaved }) => {
                                             onChange={(e) => handleUpdateRow(idx, 'subject', e.target.value)}
                                             className='w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg font-medium text-slate-800'
                                         >
-                                            {SUBJECTS.map((s) => (
+                                            {catalogSubjects.map((s) => (
                                                 <option key={s} value={s}>{s}</option>
                                             ))}
                                         </select>

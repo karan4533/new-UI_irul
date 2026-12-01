@@ -1,4 +1,5 @@
 import { SUBJECTS } from '../AssignedClass/assignedClassData'
+import { isLiveAcademics, readLiveRecords } from '../../../services/api/academicsLiveRecords.js'
 
 export const TEACHER_NAME = 'Mr. Anil Kumar'
 export const TEACHER_EMPLOYEE_ID = 'EMP-T-1042'
@@ -101,5 +102,9 @@ export const EXAM_HALL_DUTY_LIST = [
         assignedBy: 'Principal Office',
     },
 ]
+
+/** Live: academics `exam-hall-duty` (empty until hydrated). Demo: static EXAM_HALL_DUTY_LIST. */
+export const getExamHallDutyList = () =>
+    (isLiveAcademics() ? readLiveRecords('exam-hall-duty') : EXAM_HALL_DUTY_LIST)
 
 export { SUBJECTS }
