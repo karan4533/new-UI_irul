@@ -1762,6 +1762,7 @@ export const coordinatorSidebarLinks = [
         subLinks: [
             { icon: GraduationCap, title: "Students List", to: "/coordinator/user-management/students-list" },
             { icon: UserPlus, title: "Student Placement", to: "/coordinator/student-allocation" },
+            { icon: UserPlus, title: "Section assignment", to: "/coordinator/student-placement" },
             { icon: FileText, title: "CA / PCA", to: "/coordinator/unit-tests" },
             { icon: CalendarCheck, title: "Exam", to: "/coordinator/student-evaluation/exam" },
             { icon: CircleHelp, title: "Question Bank", to: "/coordinator/student-deliverables/sample-questions" },
@@ -2885,6 +2886,8 @@ export const directorSidebarLinks = [
         icon: CalendarCheck,
         subLinks: [
             { icon: CalendarCheck, title: "Exam Timetable", to: "/director/examination-approvals" },
+            { icon: UserPlus, title: "Section assignment", to: "/director/student-allocation" },
+            { icon: Users, title: "Coordinator grade bands", to: "/director/academic/coordinator-grade-bands" },
         ],
     },
     {
@@ -3087,6 +3090,12 @@ export const principalSidebarLinks = [
         title: "Teacher Allocation",
         to: "/principal/academic/teacher-allocation",
         icon: UserRoundCog,
+    },
+    {
+        id: "principal-grade-bands",
+        title: "Coordinator grade bands",
+        to: "/principal/academic/coordinator-grade-bands",
+        icon: Users,
     },
     {
         id: 7,

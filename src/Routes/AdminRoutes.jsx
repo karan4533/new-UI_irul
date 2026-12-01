@@ -2,6 +2,8 @@ import React from 'react'
 import { Navigate, Route, Routes as ReactRoutes } from 'react-router-dom'
 import AttendanceAndLeaveWorkspace from '../Pages/Admin/Attendance/AdminAttendanceAndLeave'
 import ReportCardGenerator from '../Common/Academic/ReportCardGenerator'
+import CoordinatorGradeBands from '../Pages/Principal/CoordinatorGradeBands/CoordinatorGradeBands'
+import { PlacementRoutes } from './placementRoutes'
 import { isLiveApiEnabled } from '../services/api/tokenStore'
 import LiveCollectionTabs from '../Pages/Admin/Live/LiveCollectionTabs'
 import LiveDocuments from '../Pages/Admin/Documents/LiveDocuments'
@@ -135,6 +137,12 @@ const AdminRoutes = () => {
                     <Route path='/admin/hostel-management/:tab' element={<LiveCollectionTabs title='Hostel management' description='Room assignments and hostel payments.' tabs={HOSTEL_TABS} />} />
                     <Route path='/admin/reports-analytics' element={<LiveReportsAnalytics />} />
                     <Route path='/admin/student-evaluation/report-cards' element={<LiveReportCards />} />
+            <Route path="/admin/academic/coordinator-grade-bands" element={<CoordinatorGradeBands />} />
+            {PlacementRoutes({
+                basePath: '/admin/student-placement',
+                title: 'Section assignment',
+                subtitle: 'Place any enrolled student in a section. Roll number is automatic.',
+            })}
                     <Route path='/admin/documents/student-documents' element={<LiveDocuments kind='students' />} />
                     <Route path='/admin/documents/employee-documents' element={<LiveDocuments kind='employees' />} />
                     <Route path='/admin/documents/add-student-documents' element={<Navigate to='/admin/documents/student-documents' replace />} />

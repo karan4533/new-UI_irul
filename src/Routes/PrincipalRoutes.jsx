@@ -50,6 +50,9 @@ import MarkEntryPage from '../Common/MarkEntryApproval/MarkEntryPage'
 import PrincipalMarkEntryApproval from '../Pages/Principal/MarkEntryApproval/PrincipalMarkEntryApproval'
 import PrincipalMarkEntryReview from '../Pages/Principal/MarkEntryApproval/PrincipalMarkEntryReview'
 import ReportCardGenerator from '../Common/Academic/ReportCardGenerator'
+import ReportCardsPage from '../Common/ReportCards/ReportCardsPage'
+import CoordinatorGradeBands from '../Pages/Principal/CoordinatorGradeBands/CoordinatorGradeBands'
+import { isLiveApiEnabled } from '../services/api/tokenStore'
 import EnterprisePerformanceAnalyticsPage from '../Common/Academic/EnterprisePerformanceAnalyticsPage'
 
 const PrincipalRoutes = () => {
@@ -71,7 +74,7 @@ const PrincipalRoutes = () => {
             <Route path="/principal/mark-entry-approval" element={<PrincipalMarkEntryApproval />} />
             <Route path="/principal/mark-entry-approval/review/:contextKey" element={<PrincipalMarkEntryReview />} />
             <Route path="/principal/student-evaluation/mark-entry-approval" element={<Navigate to="/principal/mark-entry-approval" replace />} />
-            <Route path="/principal/student-evaluation/report-cards" element={<ReportCardGenerator />} />
+            <Route path="/principal/student-evaluation/report-cards" element={isLiveApiEnabled() ? <ReportCardsPage /> : <ReportCardGenerator />} />
             <Route path="/principal/student-evaluation/analytics" element={<EnterprisePerformanceAnalyticsPage />} />
             <Route path="/principal/class-timetable" element={<ClassTimetableList />} />
             <Route path="/principal/create-class-timetable" element={<CreateClassTimetable />} />
@@ -102,6 +105,7 @@ const PrincipalRoutes = () => {
             <Route path="/principal/announcement" element={<AnnouncementList />} />
             <Route path="/principal/announcement/add" element={<AddAnnouncement />} />
             <Route path="/principal/announcement/view/:id" element={<ViewAnnouncement />} />
+            <Route path="/principal/academic/coordinator-grade-bands" element={<CoordinatorGradeBands />} />
             <Route path="/principal/academic/teacher-allocation" element={<TeacherAllocationList />} />
             <Route path="/principal/academic/teacher-allocation/allocate/:employeeId" element={<AllocateTeacher />} />
             <Route path="/principal/academic/teacher-allocation/view/:employeeId" element={<ViewTeacherAllocation />} />

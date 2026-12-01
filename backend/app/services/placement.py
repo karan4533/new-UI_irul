@@ -40,7 +40,11 @@ _BYPASS_ROLES = {
 }
 
 
-_PRE_PRIMARY = re.compile(r"^(pre[\s-]*kg|prekg|nursery|play\s*group|playgroup|lkg|ukg|kg|kindergarten|pre[\s-]*primary)\b", re.I)
+_PRE_PRIMARY = re.compile(
+    r"^(play\s*home|playhome|play\s*group|playgroup|pkg|pre[\s-]*kg|prekg|nursery|"
+    r"l\.?\s*k\.?\s*g|u\.?\s*k\.?\s*g|lkg|ukg|kg|kindergarten|pre[\s-]*primary)\b",
+    re.I,
+)
 
 
 def pre_primary_stage(class_name: str | None) -> str | None:
@@ -75,6 +79,9 @@ def parse_grade(class_name: str | None) -> int | None:
     """Extract grade number from names like 'Grade 1', 'I', '1', 'Class 5', 'VI'."""
     text = str(class_name or "").strip()
     if not text:
+        return None
+    # "KG 1" contains a digit but is pre-primary, not Grade 1.
+    if _PRE_PRIMARY.match(text):
         return None
     match = re.search(r"(\d{1,2})", text)
     if match:

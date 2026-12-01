@@ -38,6 +38,10 @@ import UnitTests from '../Pages/Coordinator/UnitTests/UnitTests'
 import AddUnitTest from '../Pages/Coordinator/UnitTests/AddUnitTest'
 import ViewUnitTest from '../Pages/Coordinator/UnitTests/ViewUnitTest'
 import ReportCardGenerator from '../Common/Academic/ReportCardGenerator'
+import ReportCardsPage from '../Common/ReportCards/ReportCardsPage'
+import { PlacementRoutes } from './placementRoutes'
+import CoordinatorGradeBands from '../Pages/Principal/CoordinatorGradeBands/CoordinatorGradeBands'
+import { isLiveApiEnabled } from '../services/api/tokenStore'
 import EscalationList from '../Pages/Coordinator/EscalationManagement/EscalationList'
 import AddEscalation from '../Pages/Coordinator/EscalationManagement/AddEscalation'
 import ViewEscalation from '../Pages/Coordinator/EscalationManagement/ViewEscalation'
@@ -103,7 +107,7 @@ const CoordinatorRoutes = () => {
             <Route path="/coordinator/student-evaluation/exam-schedule" element={<ExamSchedule />} />
             <Route path="/coordinator/student-evaluation/exam-hall-duty" element={<ExamHallDuty />} />
             <Route path="/coordinator/student-evaluation/result-summary" element={<ResultSummary />} />
-            <Route path="/coordinator/student-evaluation/report-cards" element={<ReportCardGenerator />} />
+            <Route path="/coordinator/student-evaluation/report-cards" element={isLiveApiEnabled() ? <ReportCardsPage /> : <ReportCardGenerator />} />
             <Route path="/coordinator/star-ratings" element={<EnterpriseRecognitionPage view="som" defaultDomain="academic" />} />
             <Route path="/coordinator/user-management/students-list" element={<StudentsList />} />
             <Route path="/coordinator/user-management/students-list/view/:id" element={<ViewStudent />} />
@@ -121,6 +125,12 @@ const CoordinatorRoutes = () => {
             <Route path="/coordinator/lesson-plan/my-lesson-plan/group/:teacherName/:subject" element={<LessonPlanGroupDetail />} />
             <Route path="/coordinator/student-allocation" element={<CoordinatorStudentPlacement />} />
             <Route path="/coordinator/student-allocation/allocate/:id" element={<CoordinatorStudentPlacement />} />
+            <Route path="/coordinator/academic/coordinator-grade-bands" element={<CoordinatorGradeBands />} />
+            {PlacementRoutes({
+                basePath: '/coordinator/student-placement',
+                title: 'Section assignment',
+                subtitle: 'Assign enrolled students in your grade band. Roll number is assigned automatically.',
+            })}
             {TaskManagementRoutes({ basePath: '/coordinator' })}
             {StudentStarRatingsRoutes({ basePath: '/coordinator' })}
             <Route path="/coordinator/communication" element={<Navigate to="/coordinator/communication/inbox" replace />} />

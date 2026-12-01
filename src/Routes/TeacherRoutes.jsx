@@ -40,6 +40,8 @@ import UnitTests from '../Pages/Teacher/UnitTests/UnitTests'
 import AddUnitTest from '../Pages/Teacher/UnitTests/AddUnitTest'
 import ViewUnitTest from '../Pages/Teacher/UnitTests/ViewUnitTest'
 import ReportCardGenerator from '../Common/Academic/ReportCardGenerator'
+import ReportCardsPage from '../Common/ReportCards/ReportCardsPage'
+import CreateExaminationTimetable from '../Pages/Principal/ExaminationTimetable/CreateExaminationTimetable'
 import { BiometricAttendancePage, ExamTypesPage, MyProfilePage, StudentAnalyticsPage } from '../Common/demoDomain/DemoScreens'
 import EscalationList from '../Pages/Teacher/EscalationManagement/EscalationList'
 import AddEscalation from '../Pages/Teacher/EscalationManagement/AddEscalation'
@@ -103,9 +105,10 @@ const TeacherRoutes = () => {
             <Route path="/teacher/student-evaluation/ca-pca" element={<Navigate to="/teacher/unit-tests" replace />} />
             <Route path="/teacher/student-evaluation/mark-entry" element={<MarkEntry />} />
             <Route path="/teacher/student-evaluation/exam-schedule" element={<ExamSchedule />} />
+            <Route path="/teacher/student-evaluation/exam-schedule/create" element={<CreateExaminationTimetable />} />
             <Route path="/teacher/student-evaluation/exam-hall-duty" element={<ExamHallDuty />} />
             <Route path="/teacher/student-evaluation/result-summary" element={<ResultSummary />} />
-            <Route path="/teacher/student-evaluation/report-cards" element={<ReportCardGenerator />} />
+            <Route path="/teacher/student-evaluation/report-cards" element={isLiveApiEnabled() ? <ReportCardsPage /> : <ReportCardGenerator />} />
             <Route path="/teacher/star-ratings" element={<EnterpriseRecognitionPage view="som" defaultDomain="academic" />} />
             <Route path="/teacher/user-management/students-list" element={<StudentsList />} />
             <Route path="/teacher/user-management/students-list/view/:id" element={<ViewStudent />} />

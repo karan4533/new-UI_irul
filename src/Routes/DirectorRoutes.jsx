@@ -48,6 +48,10 @@ import MyAttendance from '../Pages/Director/Attendance/MyAttendance'
 import MarkEntryApproval from '../Pages/Director/MarkEntryApproval/MarkEntryApproval'
 import MarkEntryReview from '../Pages/Director/MarkEntryApproval/MarkEntryReview'
 import ReportCardGenerator from '../Common/Academic/ReportCardGenerator'
+import ReportCardsPage from '../Common/ReportCards/ReportCardsPage'
+import CoordinatorGradeBands from '../Pages/Principal/CoordinatorGradeBands/CoordinatorGradeBands'
+import { PlacementRoutes } from './placementRoutes'
+import { isLiveApiEnabled } from '../services/api/tokenStore'
 import UnavailableWorkflowPage from '../Common/ui/UnavailableWorkflowPage'
 
 const DirectorRoutes = () => {
@@ -113,12 +117,14 @@ const DirectorRoutes = () => {
             <Route path="/director/lesson-plan-approval/group/:teacherName/:subject" element={<LessonPlanGroupDetail />} />
             <Route path="/director/mark-entry-approval" element={<MarkEntryApproval />} />
             <Route path="/director/mark-entry-approval/review/:contextKey" element={<MarkEntryReview />} />
-            <Route path="/director/student-evaluation/report-cards" element={<ReportCardGenerator />} />
-            <Route path="/director/student-allocation-approval" element={<UnavailableWorkflowPage title="Student allocation approvals" />} />
-            <Route path="/director/student-allocation-approval/review/:id" element={<UnavailableWorkflowPage title="Student allocation review" />} />
-            <Route path="/director/student-allocation" element={<UnavailableWorkflowPage title="Student allocation" />} />
-            <Route path="/director/student-allocation/review/:id" element={<UnavailableWorkflowPage title="Student allocation review" />} />
-            <Route path="/director/student-allocation/allocate/:id" element={<UnavailableWorkflowPage title="Allocate student" />} />
+            <Route path="/director/student-evaluation/report-cards" element={isLiveApiEnabled() ? <ReportCardsPage /> : <ReportCardGenerator />} />
+            <Route path="/director/academic/coordinator-grade-bands" element={<CoordinatorGradeBands />} />
+            {PlacementRoutes({
+                basePath: '/director/student-allocation',
+                title: 'Section assignment',
+                subtitle: 'Place any enrolled student in a section. Roll number is automatic.',
+            })}
+            <Route path="/director/student-allocation-approval" element={<Navigate to="/director/student-allocation" replace />} />
             {/* Enterprise Functional Operations (Stores, Gate Pass, File Room, Ticketing, Monitoring, Lost & Found) */}
             {EnterpriseOperationsRoutes({ basePath: '/director', role: 'director' })}
             {TcRequestRoleRoutes({ basePath: '/director' })}
