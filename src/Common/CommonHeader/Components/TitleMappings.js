@@ -1,5 +1,6 @@
 export const singleTitleMapping = {
     "/my-profile": "My Profile",
+    "/settings": "Settings & Preferences",
     "/approvals": "Unified Approval Center",
     "/admin/dashboard": "Dashboard",
     "/super-admin/dashboard": "Super Admin Dashboard",
@@ -91,6 +92,7 @@ export const singleTitleMapping = {
     // Class
     "/admin/class/class-details": "Class Details List",
     "/admin/class/add-class-details": "Add Class Details",
+    "/admin/class/academic-years": "Academic Years",
     "/admin/class/online-class": "Online Class List",
     "/admin/class/add-online-class": "Add Online Class",
     "/admin/class/extended-class": "Extended Class List",
@@ -434,7 +436,7 @@ export const singleTitleMapping = {
     "/maintenance-manager/requests-approvals/add-request": "Add Request",
     "/maintenance-manager/reports": "Maintenance Reports & Metrics",
     "/maintenance-manager/broadcast": "Announcement",
-    "/maintenance-manager/duty-allotment": "Vendor Allotment",
+    "/maintenance-manager/duty-allotment": "Duty Allotment",
     "/maintenance-manager/schedules": "Preventive Maintenance Schedules",
     "/maintenance-manager/equipment-inspections": "Equipment & Safety Inspections",
     "/maintenance-manager/star-of-the-month": "Star of the Month",
@@ -741,7 +743,6 @@ export const singleTitleMapping = {
     "/account-head/approvals": "Approvals",
     "/account-head/reports-analytics": "Reports & Analytics",
     "/account-head/settings": "Settings",
-    "/account-head/pos-sync": "POS / EDC Synchronization",
 
     // Driver
     "/driver/dashboard": "Dashboard",
@@ -965,7 +966,6 @@ const dynamicTitleMatchers = [
     { test: (p) => /^\/super-admin\/user-database\/students\/view\/[^/]+$/.test(p), title: 'View Student Details' },
     { test: (p) => /^\/super-admin\/user-database\/employees\/view\/[^/]+$/.test(p), title: 'View Employee Details' },
     { test: (p) => /^\/super-admin\/gate-pass\/view\/[^/]+$/.test(p), title: 'View Gate Pass' },
-    { test: (p) => /^\/super-admin\/activity-logs\/[^/]+\/view\/[^/]+$/.test(p), title: 'View Activity Log' },
     { test: (p) => /^\/super-admin\/activity-logs\/view\/[^/]+$/.test(p), title: 'View Activity Log' },
     { test: (p) => /^\/super-admin\/approvals\/view\/[^/]+$/.test(p), title: 'View Approval Request' },
     { test: (p) => /^\/super-admin\/user-creation\/view\/[^/]+$/.test(p), title: 'View Admin User' },

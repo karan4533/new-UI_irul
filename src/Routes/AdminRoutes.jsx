@@ -28,6 +28,7 @@ import ClassDetails from '../Pages/Admin/Class/ClassDetails/ClassDetails'
 import AddClassDetails from '../Pages/Admin/Class/ClassDetails/AddClassDetails'
 import OnlineClass from '../Pages/Admin/Class/OnlineClass/OnlineClass'
 import AddOnlineClass from '../Pages/Admin/Class/OnlineClass/AddOnlineClass'
+import AcademicYears from '../Pages/Admin/Class/AcademicYears/AcademicYears'
 import ExtendedClass from '../Pages/Admin/Class/ExtendedClass/ExtendedClass'
 import AddExtendedClass from '../Pages/Admin/Class/ExtendedClass/AddExtendedClass'
 import TimeTable from '../Pages/Admin/Class/Timetable/TimeTable'
@@ -151,8 +152,8 @@ const AdminRoutes = () => {
                     <Route path='/admin/front-office/add-driver' element={<Navigate to='/admin/user-management/employee-database' replace />} />
                     <Route path='/admin/class/online-class' element={<DemoUnavailable title='Online class is not in live Admin' description='No campus online-class API. Use Class Details / Timetable for live academic scheduling.' links={[{ to: '/admin/class/class-details', label: 'Open class details' }, { to: '/admin/class/timetable-list', label: 'Open timetable' }]} />} />
                     <Route path='/admin/class/add-online-class' element={<Navigate to='/admin/class/online-class' replace />} />
-                    <Route path='/admin/class/extended-class' element={<DemoUnavailable title='Extended class is not in live Admin' description='No campus extended-class API. Use Class Details for live class/section masters.' links={[{ to: '/admin/class/class-details', label: 'Open class details' }]} />} />
-                    <Route path='/admin/class/add-extended-class' element={<Navigate to='/admin/class/extended-class' replace />} />
+                    <Route path='/admin/class/extended-class' element={<ExtendedClass />} />
+                    <Route path='/admin/class/add-extended-class' element={<AddExtendedClass />} />
                     <Route path='/admin/student/class-fee-details' element={<DemoUnavailable title='Class fee matrix is not in live Admin' description='Fee masters live under Finance. Use Admin Expenses / Account Head fee screens.' links={[{ to: '/admin/expenses', label: 'Open expenses workspace' }, { to: '/admin/dashboard', label: 'Admin dashboard' }]} />} />
                     <Route path='/admin/student/add-class-fee-details' element={<Navigate to='/admin/student/class-fee-details' replace />} />
                 </>
@@ -183,6 +184,7 @@ const AdminRoutes = () => {
             <Route path="/admin/academic/teacher-allocation/allocate/:employeeId" element={<AllocateTeacher />} />
             <Route path="/admin/academic/teacher-allocation/view/:employeeId" element={<ViewTeacherAllocation />} />
             <Route path="/admin/academic/teacher-allocation/edit/:employeeId" element={<EditTeacherAllocation />} />
+            <Route path="/admin/class/academic-years" element={<AcademicYears />} />
             <Route path="/admin/class/class-details" element={<ClassDetails />} />
             <Route path="/admin/class/add-class-details" element={<AddClassDetails />} />
             {!live ? <Route path="/admin/class/online-class" element={<OnlineClass />} /> : null}
