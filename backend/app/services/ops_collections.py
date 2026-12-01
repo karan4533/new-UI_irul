@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -113,11 +113,29 @@ COLLECTIONS: dict[str, str] = {
     # Non-Academics — File Room / CCTV / PRO (JSON campus collections).
     "fileroom-register": "FRG",
     "fileroom-issues": "FIS",
+    "fileroom-requisitions": "FRQ",
+    "fileroom-disposals": "FDS",
+    "fileroom-activities": "FAC",
     "cctv-footage-requests": "CFR",
     "cctv-camera-status": "CCS",
     "pro-gov-cases": "PGC",
     "pro-erp-handovers": "PEH",
     "pro-daily-updates": "PDU",
+    # CCTV Room portal — camera inventory, daily checks, gate-lateness, issues, PA, GPS halts, bus audits.
+    "cctv-cameras": "CCM",
+    "cctv-teachers-late": "CTL",
+    "cctv-issues": "CIS",
+    "cctv-pa-announcements": "CPA",
+    "cctv-gps-halts": "CGH",
+    "cctv-bus-last-drops": "CBD",
+    "cctv-bus-cameras": "CBC",
+    "cctv-retention-logs": "CRL",
+    # PRO portal — government correspondence, affiliations, permits, inspections, treasury challans.
+    "pro-correspondence": "PCO",
+    "pro-affiliations": "PAF",
+    "pro-permits": "PPM",
+    "pro-inspections": "PIN",
+    "pro-challans": "PCH",
 }
 
 _ADMINS = {"admin", "superadmin", "managing_director"}
@@ -208,6 +226,9 @@ def _writers_for(collection: str) -> set[str]:
         return _IT
     if collection.startswith("stationery-"):
         return _STATIONERY
+    if collection == "hk-lost-found":
+        # Lost & Found is on the Front Office, PRO and Camera Room sidebars.
+        return _HK | {"prm", "pro", "cctv"}
     if collection.startswith("hk-"):
         # Front Office may log / review Lost & Found from the PRM portal.
         return _HK | {"prm", "pro"}
@@ -215,13 +236,14 @@ def _writers_for(collection: str) -> set[str]:
         return _MAINT
     if collection.startswith("shared-"):
         # Stores & Procurement is on the Front Office sidebar.
-        return _STORES | {"prm", "pro"}
+        return _STORES | {"prm", "pro", "cctv"}
     if collection.startswith("jd-"):
         return _JD
     if collection == "biometric-attendance":
         return _BIOMETRIC
     if collection.startswith("hostel-"):
-        return _ADMINS
+        # Admin / Super Admin / MD manage hostel records; the Hostel Warden runs assignments + payments.
+        return _ADMINS | {"hostelwarden"}
     if collection.startswith("som-"):
         return _STAR_OF_MONTH
     if collection == "security-cameras":
@@ -229,7 +251,8 @@ def _writers_for(collection: str) -> set[str]:
         return _ADMINS | {"gatekeepermanager", "cctv"}
     if collection.startswith("fileroom-"):
         writers = set(_FILE_ROOM) | {"prm", "pro"}
-        if collection == "fileroom-issues":
+        if collection in {"fileroom-issues", "fileroom-requisitions"}:
+            # Department heads / JD / MD sign off checkouts and access requisitions.
             writers |= _APPROVER_CHAIN
         return writers
     if collection.startswith("cctv-"):
@@ -246,11 +269,17 @@ def _readers_for(collection: str) -> set[str]:
     writers = _writers_for(collection)
     if collection.startswith("gate-"):
         return writers | {"prm", "pro", "principal", "director"}
+    if collection in {"transport-vehicles", "transport-routes", "transport-drivers"}:
+        # Camera Room logs bus cameras / GPS halts / last drops against the transport registry.
+        return writers | {"cctv", "principal", "director", "jointdirector", "accounthead", "financemanager", "accountassistant"}
     if collection.startswith("transport-"):
         # Finance roles need routes/drivers/vehicles for Transport Finance dropdowns.
         return writers | {"principal", "director", "jointdirector", "accounthead", "financemanager", "accountassistant"}
     if collection.startswith("jd-"):
         return writers | {"jointdirectoraudit", "principal", "director"}
+    if collection == "it-support-tickets":
+        # PRO has Department Helpdesk in its sidebar: it can view the queue (raising goes through /raise).
+        return writers | {"pro", "cctv", "principal", "director", "jointdirector"}
     if collection == "biometric-attendance":
         return writers | {"parent", "student"}
     if collection.startswith("hostel-"):
@@ -262,7 +291,9 @@ def _readers_for(collection: str) -> set[str]:
     if collection == "security-cameras" or collection.startswith("cctv-"):
         return writers | {"principal", "director", "jointdirector", "cctv", "gatekeepermanager"}
     if collection.startswith("fileroom-"):
-        return writers | {"principal", "director", "jointdirector", "pro", "hr"}
+        return writers | {"principal", "director", "jointdirector", "pro", "hr", "cctv"}
+    if collection == PRO_CHALLANS:
+        return writers | {"principal", "director", "jointdirector", "managing_director"} | _CHALLAN_VERIFIERS
     if collection.startswith("pro-"):
         return writers | {"principal", "director", "jointdirector", "managing_director"}
     return writers | {"principal", "director", "jointdirector"}
@@ -667,6 +698,40 @@ _ITEM_UPSERT_COLLECTIONS = {
     "gate-incidents",
     "gate-duty-assignments",
 }
+# CCTV Room + PRO registers: saved record by record (PUT .../items/{id}) so two officers editing
+# different rows never overwrite each other. A whole-list PUT still works for these (legacy clients).
+_RECORD_SAVE_COLLECTIONS = frozenset(
+    {
+        "cctv-footage-requests",
+        "cctv-camera-status",
+        "cctv-cameras",
+        "cctv-teachers-late",
+        "cctv-issues",
+        "cctv-pa-announcements",
+        "cctv-gps-halts",
+        "cctv-bus-last-drops",
+        "cctv-bus-cameras",
+        "cctv-retention-logs",
+        "pro-gov-cases",
+        "pro-correspondence",
+        "pro-affiliations",
+        "pro-permits",
+        "pro-inspections",
+        "pro-challans",
+        "pro-erp-handovers",
+        "pro-daily-updates",
+        # File Room register + checkouts + requisitions + disposals + movement trail (one record per save).
+        "fileroom-register",
+        "fileroom-issues",
+        "fileroom-requisitions",
+        "fileroom-disposals",
+        "fileroom-activities",
+        # Hostel Warden assignments and payments.
+        "hostel-assignments",
+        "hostel-payments",
+    }
+)
+
 CAMERA_STATUSES = {"Active", "Offline", "Under Maintenance", "Removed"}
 VISITOR_EXITED = "Exited"
 
@@ -690,12 +755,19 @@ def _validate_camera(body: dict) -> None:
             fail(422, "invalid_body", "Remove the username/password from the stream link; store credentials in the NVR.")
 
 
+def _record_saved(collection: str) -> bool:
+    return collection in _ITEM_UPSERT_COLLECTIONS or collection in _RECORD_SAVE_COLLECTIONS
+
+
 def delete_item(db: Session, actor: User, collection: str, item_id: str) -> dict:
     _ensure_collection(collection)
-    if collection not in _ITEM_UPSERT_COLLECTIONS:
+    if not _record_saved(collection):
         fail(400, "not_supported", "This collection is saved as a whole list.")
     if not _can_write(db, actor, collection):
         fail(403, "forbidden", "You are not allowed to change ops records.")
+    if collection == CCTV_FOOTAGE and _code(db, actor) not in _CCTV_ROOM | {"gatekeepermanager"}:
+        # Approvers decide through the tier endpoint; they never erase a requisition.
+        fail(403, "forbidden", "Only the Camera Room can remove a footage requisition.")
     result = db.execute(
         delete(OpsRecord).where(
             OpsRecord.campus_id == actor.campus_id,
@@ -712,7 +784,7 @@ def delete_item(db: Session, actor: User, collection: str, item_id: str) -> dict
 def upsert_record(db: Session, actor: User, collection: str, item_id: str, body: dict) -> dict:
     """Create or replace ONE record, leaving the rest of the collection alone (no whole-list PUT race)."""
     _ensure_collection(collection)
-    if collection not in _ITEM_UPSERT_COLLECTIONS:
+    if not _record_saved(collection):
         fail(400, "not_supported", "This collection is saved as a whole list.")
     if not _can_write(db, actor, collection):
         fail(403, "forbidden", "You are not allowed to change ops records.")
@@ -737,6 +809,10 @@ def upsert_record(db: Session, actor: User, collection: str, item_id: str, body:
     now = datetime.now(timezone.utc)
     if collection == "gate-visitors":
         _validate_visitor_upsert(row.body if row else None, payload, actor, now)
+    if collection == CCTV_FOOTAGE:
+        _guard_footage_upsert(db, actor, row.body if row else None, payload, now)
+    if collection == PRO_CHALLANS:
+        _guard_challan_upsert(row.body if row else None, payload)
     if row is None:
         row = OpsRecord(
             id=uuid.uuid4(),
@@ -751,6 +827,389 @@ def upsert_record(db: Session, actor: User, collection: str, item_id: str, body:
     else:
         row.body = payload
         row.updated_at = now
+    db.commit()
+    db.refresh(row)
+    return _as_item(row)
+
+
+# ---------------------------------------------------------------------------
+# PRO treasury challans: PRO records them, Finance (not PRO) reconciles and verifies them
+# ---------------------------------------------------------------------------
+PRO_CHALLANS = "pro-challans"
+CHALLAN_PENDING = "Pending Finance Audit"
+CHALLAN_VERIFIED = "Verified with Finance"
+_CHALLAN_VERIFIERS = {"accounthead", "financemanager"} | _ADMINS
+_CHALLAN_SERVER_FIELDS = ("verificationStatus", "verifiedBy", "verifiedDate", "verifiedById")
+
+
+def _guard_challan_upsert(previous: dict | None, payload: dict) -> None:
+    """Finance verification fields are server-owned; the PRO cannot self-verify a challan."""
+    for key in _CHALLAN_SERVER_FIELDS:
+        payload.pop(key, None)
+    if previous is not None:
+        for key in _CHALLAN_SERVER_FIELDS:
+            if key in previous:
+                payload[key] = previous[key]
+        if previous.get("verificationStatus") == CHALLAN_VERIFIED:
+            # Money fields are frozen once Finance has audited them.
+            for key in ("challanNumber", "amount", "paymentDate", "linkedFinanceVoucherId"):
+                if key in previous:
+                    payload[key] = previous[key]
+    payload.setdefault("verificationStatus", CHALLAN_PENDING)
+    try:
+        amount = float(payload.get("amount"))
+    except (TypeError, ValueError):
+        fail(422, "invalid_body", "Challan amount must be a number.")
+    if amount <= 0:
+        fail(422, "invalid_body", "Challan amount must be greater than zero.")
+    payload["amount"] = amount
+    for key in ("challanNumber", "statutoryPurpose", "issuingDepartment", "paymentDate"):
+        if not str(payload.get(key) or "").strip():
+            fail(422, "invalid_body", f"{key} is required.")
+
+
+def list_challans_for_finance(db: Session, actor: User) -> list[dict]:
+    """Finance Heads read the PRO challan register to reconcile it (they have no general ops.read)."""
+    if _code(db, actor) not in _CHALLAN_VERIFIERS:
+        fail(403, "forbidden", "Only Finance Heads can open the PRO challan register.")
+    rows = db.scalars(
+        select(OpsRecord)
+        .where(OpsRecord.campus_id == actor.campus_id, OpsRecord.collection == PRO_CHALLANS)
+        .order_by(OpsRecord.created_at.desc())
+    ).all()
+    return [_as_item(row) for row in rows]
+
+
+def verify_challan(db: Session, actor: User, challan_id: str, body: dict) -> dict:
+    if _code(db, actor) not in _CHALLAN_VERIFIERS:
+        fail(403, "forbidden", "Only Finance can reconcile and verify a treasury challan.")
+    row = db.scalar(
+        select(OpsRecord).where(
+            OpsRecord.campus_id == actor.campus_id,
+            OpsRecord.collection == PRO_CHALLANS,
+            OpsRecord.public_id == str(challan_id or "").strip(),
+        )
+    )
+    if row is None:
+        fail(404, "not_found", "Challan not found.")
+    challan = dict(row.body or {})
+    if challan.get("verificationStatus") == CHALLAN_VERIFIED:
+        fail(409, "already_verified", "This challan is already verified.")
+    voucher = str((body or {}).get("linkedFinanceVoucherId") or challan.get("linkedFinanceVoucherId") or "").strip()
+    if not voucher:
+        fail(422, "invalid_body", "Link the Finance voucher id before verifying.")
+    now = datetime.now(timezone.utc)
+    challan.update(
+        {
+            "linkedFinanceVoucherId": voucher,
+            "verificationStatus": CHALLAN_VERIFIED,
+            "verifiedBy": _actor_label(db, actor),
+            "verifiedById": str(actor.id),
+            "verifiedDate": now.date().isoformat(),
+            "id": row.public_id,
+        }
+    )
+    row.body = challan
+    row.updated_at = now
+    db.commit()
+    db.refresh(row)
+    return _as_item(row)
+
+
+# ---------------------------------------------------------------------------
+# CCTV footage requisitions: server-enforced Dept Head -> Joint Director -> Managing Director chain
+# ---------------------------------------------------------------------------
+CCTV_FOOTAGE = "cctv-footage-requests"
+_FOOTAGE_TIER_ALIASES = {
+    "HOD": "deptHead",
+    "deptHead": "deptHead",
+    "JD": "jointDirector",
+    "jointDirector": "jointDirector",
+    "MD": "managingDirector",
+    "managingDirector": "managingDirector",
+}
+_FOOTAGE_ROLE_TIER = {
+    "principal": "deptHead",
+    "director": "deptHead",
+    "jointdirector": "jointDirector",
+    "managing_director": "managingDirector",
+}
+_FOOTAGE_TIER_LABEL = {
+    "deptHead": "Dept Head",
+    "jointDirector": "Joint Director",
+    "managingDirector": "Managing Director",
+}
+_FOOTAGE_TIER_CODE = {"deptHead": "HOD", "jointDirector": "JD", "managingDirector": "MD"}
+_FOOTAGE_FRONT_DESK = _CCTV_ROOM | {"gatekeepermanager"}
+
+
+def _actor_label(db: Session, actor: User) -> str:
+    return _requester_name(db, actor)
+
+
+def _footage_audit(db: Session, actor: User, action: str, now: datetime, **extra) -> dict:
+    entry = {
+        "timestamp": now.isoformat(),
+        "action": action,
+        "actorId": str(actor.id),
+        "actorName": _actor_label(db, actor),
+        "actorEmail": actor.email or "",
+    }
+    entry.update({key: value for key, value in extra.items() if value not in (None, "")})
+    return entry
+
+
+def _guard_footage_upsert(db: Session, actor: User, previous: dict | None, payload: dict, now: datetime) -> None:
+    """The approval chain, stage, clip delivery and audit trail are server-owned; item saves cannot edit them."""
+    if _code(db, actor) not in _FOOTAGE_FRONT_DESK:
+        fail(403, "forbidden", "Footage approvals are recorded through the approval step, not by editing the request.")
+    if previous is not None:
+        for key in ("approvalChain", "currentApprovalTier", "clipDelivery", "auditLog", "isSensitive"):
+            if key in previous:
+                payload[key] = previous[key]
+            else:
+                payload.pop(key, None)
+        return
+    sensitive = bool(payload.get("isSensitive"))
+    pending = {"approvedBy": None, "status": "Pending", "timestamp": None, "remarks": ""}
+    payload["isSensitive"] = sensitive
+    payload["approvalChain"] = {
+        "deptHead": dict(pending),
+        "jointDirector": dict(pending),
+        "managingDirector": {**pending, "status": "Pending" if sensitive else "Not Required"},
+    }
+    payload["currentApprovalTier"] = "Dept Head"
+    payload["clipDelivery"] = None
+    payload["auditLog"] = [
+        _footage_audit(db, actor, "REQUEST_SUBMITTED", now, notes=str(payload.get("justificationText") or ""))
+    ]
+
+
+def _footage_row(db: Session, actor: User, request_id: str) -> OpsRecord:
+    row = db.scalar(
+        select(OpsRecord).where(
+            OpsRecord.campus_id == actor.campus_id,
+            OpsRecord.collection == CCTV_FOOTAGE,
+            OpsRecord.public_id == str(request_id),
+        )
+    )
+    if row is None:
+        fail(404, "not_found", f"CCTV request {request_id} not found.")
+    return row
+
+
+def decide_footage_tier(db: Session, actor: User, request_id: str, body: dict) -> dict:
+    """Record one tier's decision. Tiers are sequential; approvers may only decide their own tier."""
+    if not isinstance(body, dict):
+        fail(422, "invalid_body", "Body must be a JSON object.")
+    role = _code(db, actor)
+    if not _can_write(db, actor, CCTV_FOOTAGE):
+        fail(403, "forbidden", "You are not allowed to change ops records.")
+    tier = _FOOTAGE_TIER_ALIASES.get(str(body.get("role") or ""))
+    if tier is None:
+        fail(422, "invalid_tier", f"Invalid approval tier role: {body.get('role')}. Valid roles are HOD, JD, or MD.")
+    own_tier = _FOOTAGE_ROLE_TIER.get(role)
+    if own_tier is not None and own_tier != tier:
+        fail(403, "forbidden", f"You can only decide the {_FOOTAGE_TIER_LABEL[own_tier]} tier.")
+    on_behalf = own_tier is None
+    reviewer = str(body.get("reviewerName") or "").strip()
+    if on_behalf and not reviewer:
+        fail(422, "invalid_body", "Name the reviewer whose decision you are recording.")
+
+    row = _footage_row(db, actor, request_id)
+    req = dict(row.body or {})
+    chain = {key: dict(value or {}) for key, value in (req.get("approvalChain") or {}).items()}
+    sensitive = bool(req.get("isSensitive"))
+    reopen = bool(body.get("reopen"))
+    approved = bool(body.get("approved"))
+    now = datetime.now(timezone.utc)
+    current = str(req.get("currentApprovalTier") or "")
+
+    if reopen:
+        if on_behalf is False and role not in _ADMINS:
+            fail(403, "forbidden", "Only the Camera Room or an administrator can reopen a requisition.")
+        for key in ("deptHead", "jointDirector"):
+            chain[key] = {"approvedBy": None, "status": "Pending", "timestamp": None, "remarks": ""}
+        chain["managingDirector"] = {
+            "approvedBy": None,
+            "status": "Pending" if sensitive else "Not Required",
+            "timestamp": None,
+            "remarks": "",
+        }
+        current = "Dept Head"
+        req["clipDelivery"] = None
+    elif current == "Rejected":
+        fail(409, "request_rejected", "Request has been rejected and cannot receive further tier approvals unless explicitly reopened.")
+    elif current == "Approved":
+        fail(409, "request_closed", "Request is already fully approved.")
+
+    if tier == "deptHead":
+        if current != "Dept Head":
+            fail(409, "wrong_stage", f"This request is at the {current or 'unknown'} stage, not Dept Head.")
+    elif tier == "jointDirector":
+        if chain.get("deptHead", {}).get("status") != "Approved":
+            fail(409, "wrong_stage", "Department Head (HOD) approval must be completed before Joint Director (JD) review.")
+        if current != "Joint Director":
+            fail(409, "wrong_stage", f"This request is at the {current or 'unknown'} stage, not Joint Director.")
+    else:
+        if not sensitive:
+            fail(409, "wrong_stage", "This request is not marked sensitive, so no Managing Director review is required.")
+        if chain.get("deptHead", {}).get("status") != "Approved":
+            fail(409, "wrong_stage", "Department Head (HOD) approval must be completed before Managing Director (MD) review.")
+        if chain.get("jointDirector", {}).get("status") != "Approved":
+            fail(409, "wrong_stage", "Joint Director (JD) approval must be completed before Managing Director (MD) review.")
+        if current != "Managing Director":
+            fail(409, "wrong_stage", f"This request is at the {current or 'unknown'} stage, not Managing Director.")
+
+    status_text = "Approved" if approved else "Rejected"
+    chain[tier] = {
+        "approvedBy": reviewer or _actor_label(db, actor),
+        "status": status_text,
+        "timestamp": now.isoformat(),
+        "remarks": str(body.get("remarks") or "").strip()[:500],
+    }
+    if not approved:
+        current = "Rejected"
+    elif tier == "deptHead":
+        current = "Joint Director"
+    elif tier == "jointDirector":
+        current = "Managing Director" if sensitive else "Approved"
+    else:
+        current = "Approved"
+
+    req["approvalChain"] = chain
+    req["currentApprovalTier"] = current
+    audit = list(req.get("auditLog") or [])
+    if reopen:
+        audit.append(_footage_audit(db, actor, "REQUEST_REOPENED", now))
+    audit.append(
+        _footage_audit(
+            db,
+            actor,
+            f"{_FOOTAGE_TIER_CODE[tier]}_{status_text.upper()}",
+            now,
+            reviewerName=reviewer if on_behalf else None,
+            recordedBy=_actor_label(db, actor) if on_behalf else None,
+            notes=chain[tier]["remarks"],
+        )
+    )
+    req["auditLog"] = audit
+    req["id"] = row.public_id
+    row.body = req
+    row.updated_at = now
+    db.commit()
+    db.refresh(row)
+    return _as_item(row)
+
+
+def deliver_footage_clip(db: Session, actor: User, request_id: str, body: dict) -> dict:
+    """Camera Room prepares the watermarked clip once every required tier has approved."""
+    if not isinstance(body, dict):
+        fail(422, "invalid_body", "Body must be a JSON object.")
+    if _code(db, actor) not in _FOOTAGE_FRONT_DESK:
+        fail(403, "forbidden", "Only the Camera Room can deliver a footage clip.")
+    row = _footage_row(db, actor, request_id)
+    req = dict(row.body or {})
+    if req.get("currentApprovalTier") != "Approved":
+        fail(409, "not_approved", "Cannot deliver clip until all required approval tiers have approved.")
+    now = datetime.now(timezone.utc)
+
+    def _number(key: str):
+        value = body.get(key)
+        if value in (None, ""):
+            return None
+        try:
+            return float(value) if "." in str(value) else int(value)
+        except (TypeError, ValueError):
+            fail(422, "invalid_body", f"{key} must be a number.")
+
+    stream_url = str(body.get("streamingUrl") or "").strip()
+    if stream_url:
+        from urllib.parse import urlsplit
+
+        parts = urlsplit(stream_url)
+        if parts.scheme not in {"http", "https"} or not parts.hostname or parts.username or parts.password:
+            fail(422, "invalid_body", "Clip location must be an http(s) link without embedded credentials.")
+    delivery = {
+        "clipPreparedBy": str(body.get("clipPreparedBy") or "").strip() or _actor_label(db, actor),
+        "clipPreparedTimestamp": now.isoformat(),
+        "clipDurationSeconds": _number("clipDurationSeconds"),
+        "fileSizeBytes": _number("fileSizeBytes"),
+        "watermarkText": f"{req.get('requesterId') or req.get('requesterName') or ''} / {row.public_id} / CONFIDENTIAL",
+        "streamingUrl": str(body.get("streamingUrl") or "").strip() or None,
+        "downloadExpiryDate": (now + timedelta(hours=48)).isoformat(),
+        "retentionLockUntil": str(body.get("retentionLockUntil") or "").strip()
+        or (now + timedelta(days=90)).date().isoformat(),
+    }
+    req["clipDelivery"] = delivery
+    audit = list(req.get("auditLog") or [])
+    audit.append(_footage_audit(db, actor, "CLIP_DELIVERED", now))
+    req["auditLog"] = audit
+    req["id"] = row.public_id
+    row.body = req
+    row.updated_at = now
+    db.commit()
+    db.refresh(row)
+    return _as_item(row)
+
+
+def log_footage_access(db: Session, actor: User, request_id: str, body: dict) -> dict:
+    """Append who viewed / downloaded a delivered clip (identity comes from the session, not the client)."""
+    if not isinstance(body, dict):
+        fail(422, "invalid_body", "Body must be a JSON object.")
+    if not _can_write(db, actor, CCTV_FOOTAGE):
+        fail(403, "forbidden", "You are not allowed to change ops records.")
+    action = str(body.get("action") or "VIEW").strip().upper()
+    if action not in {"VIEW", "DOWNLOAD"}:
+        fail(422, "invalid_body", "action must be VIEW or DOWNLOAD.")
+    row = _footage_row(db, actor, request_id)
+    req = dict(row.body or {})
+    if not req.get("clipDelivery"):
+        fail(409, "not_delivered", "No clip has been delivered for this requisition yet.")
+    now = datetime.now(timezone.utc)
+    audit = list(req.get("auditLog") or [])
+    audit.append(_footage_audit(db, actor, action, now))
+    req["auditLog"] = audit
+    req["id"] = row.public_id
+    row.body = req
+    row.updated_at = now
+    db.commit()
+    db.refresh(row)
+    return _as_item(row)
+
+
+def extend_footage_lock(db: Session, actor: User, request_id: str, body: dict) -> dict:
+    """Extend the evidentiary retention lock of a delivered clip (Incident Vault)."""
+    if not isinstance(body, dict):
+        fail(422, "invalid_body", "Body must be a JSON object.")
+    if _code(db, actor) not in _FOOTAGE_FRONT_DESK:
+        fail(403, "forbidden", "Only the Camera Room can extend a retention lock.")
+    try:
+        days = int(body.get("days") if body.get("days") is not None else 60)
+    except (TypeError, ValueError):
+        fail(422, "invalid_body", "days must be a whole number.")
+    if days < 1 or days > 3650:
+        fail(422, "invalid_body", "days must be between 1 and 3650.")
+    row = _footage_row(db, actor, request_id)
+    req = dict(row.body or {})
+    delivery = dict(req.get("clipDelivery") or {})
+    if not delivery:
+        fail(409, "not_delivered", "No clip has been delivered for this requisition yet.")
+    now = datetime.now(timezone.utc)
+    current_raw = str(delivery.get("retentionLockUntil") or "").strip()
+    try:
+        base = datetime.fromisoformat(current_raw).date() if current_raw else now.date()
+    except ValueError:
+        base = now.date()
+    base = max(base, now.date())
+    delivery["retentionLockUntil"] = (base + timedelta(days=days)).isoformat()
+    req["clipDelivery"] = delivery
+    audit = list(req.get("auditLog") or [])
+    audit.append(_footage_audit(db, actor, "RETENTION_LOCK_EXTENDED", now, notes=f"+{days} days"))
+    req["auditLog"] = audit
+    req["id"] = row.public_id
+    row.body = req
+    row.updated_at = now
     db.commit()
     db.refresh(row)
     return _as_item(row)

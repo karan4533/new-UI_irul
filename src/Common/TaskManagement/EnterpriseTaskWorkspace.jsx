@@ -863,7 +863,7 @@ export default function EnterpriseTaskWorkspace({ defaultTab = 'received', initi
 // -------------------------------------------------------------
 // CREATE TASK MODAL
 // -------------------------------------------------------------
-function CreateTaskModal({ onClose, onSuccess, activeRole, currentUserId, currentUserName, live = false }) {
+function CreateTaskModal({ onClose, onSuccess, onError, activeRole, currentUserId, currentUserName, live = false }) {
     // Form fields
     const [title, setTitle] = useState('')
     const [department, setDepartment] = useState('Academics & Teaching')
@@ -991,7 +991,7 @@ function CreateTaskModal({ onClose, onSuccess, activeRole, currentUserId, curren
             try {
                 let lastCreated = null
                 for (const assigneeId of selectedStaffIds) {
-                    const res = await createTask({
+                    const res = await createLiveTask({
                         assigneeId,
                         title: title.trim(),
                         description: instructions.trim(),
@@ -1334,7 +1334,7 @@ function TaskDetailsModal({
 
     const applyLiveStatus = async (backendStatus, remark) => {
         setIsSubmittingAction(true)
-        const res = await setTaskStatus(task.id, { status: backendStatus, remark: remark || null })
+        const res = await setLiveTaskStatus(task.id, backendStatus, remark || '')
         setIsSubmittingAction(false)
         if (!res.success) {
             const msg = typeof res.error === 'string' ? res.error : `Could not set status to ${backendStatus}.`
@@ -1914,7 +1914,7 @@ function TaskDetailsModal({
 // -------------------------------------------------------------
 // QUICK STATUS UPDATE MODAL
 // -------------------------------------------------------------
-function UpdateStatusModal({ task, onClose, onUpdated, currentUserName, live = false }) {
+function UpdateStatusModal({ task, onClose, onUpdated, onError, currentUserName, live = false }) {
     const [status, setStatus] = useState(task.status || 'In Progress')
     const [remark, setRemark] = useState('')
     const [progress, setProgress] = useState(task.progressPercentage || 0)
@@ -1942,10 +1942,7 @@ function UpdateStatusModal({ task, onClose, onUpdated, currentUserName, live = f
                 setIsSaving(false)
                 return
             }
-            const res = await setTaskStatus(task.id, {
-                status: backendStatus,
-                remark: remark.trim() || `Status updated to ${backendStatus}`,
-            })
+            const res = await setLiveTaskStatus(task.id, backendStatus, remark.trim() || `Status updated to ${backendStatus}`)
             setIsSaving(false)
             if (!res.success) {
                 onError?.(typeof res.error === 'string' ? res.error : 'Could not update task status on the server.')

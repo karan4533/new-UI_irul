@@ -7,10 +7,10 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "test": "node --test \"src/**/__tests__/**/*.test.js\"",
+    "test": "node --experimental-test-module-mocks --test \"src/**/__tests__/**/*.test.js\"",
     "test:ui": "node --test src/Common/ui/__tests__/*.test.js",
     "test:e2e": "node --test tests/e2e/run-all.js",
-    "test:all": "node --test \"src/**/__tests__/**/*.test.js\" && node --test tests/e2e/run-all.js",
+    "test:all": "node --experimental-test-module-mocks --test \"src/**/__tests__/**/*.test.js\" && node --test tests/e2e/run-all.js",
     "preview": "vite preview"
   },
   "dependencies": {

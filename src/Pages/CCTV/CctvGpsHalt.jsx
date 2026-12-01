@@ -17,6 +17,9 @@ import {
 } from 'lucide-react'
 import { DataTable, StatusBadge } from '../../Common/ui'
 import { cctvService } from '../../services/modules/cctvService'
+import { useAuth } from '../../context/AuthContext'
+import { demoValue, actorLabel } from '../../Common/liveDefaults'
+import useBusDirectory from './useBusDirectory'
 
 const ROUTES = [
     'All Routes',
@@ -38,10 +41,17 @@ const DELAY_REASONS = [
 ]
 
 const CctvGpsHalt = () => {
+    const auth = useAuth()
+    const me = actorLabel(auth, 'Camera Room')
+    const directory = useBusDirectory()
     const [halts, setHalts] = useState([])
     const [loading, setLoading] = useState(true)
     const [searchQuery, setSearchQuery] = useState('')
     const [selectedRoute, setSelectedRoute] = useState('All Routes')
+    const routeFilterOptions = useMemo(() => {
+        if (!directory.live) return ROUTES
+        return ['All Routes', ...new Set([...directory.routeOptions, ...halts.map((h) => h.routeCode)].filter(Boolean))]
+    }, [directory.live, directory.routeOptions, halts])
     const [speedAlertOnly, setSpeedAlertOnly] = useState(false)
     const [showCreateModal, setShowCreateModal] = useState(false)
     const [selectedHalt, setSelectedHalt] = useState(null)
@@ -49,13 +59,13 @@ const CctvGpsHalt = () => {
 
     const [form, setForm] = useState({
         date: new Date().toISOString().split('T')[0],
-        busNo: 'BUS-04',
-        routeCode: 'ROUTE-04',
-        driverName: 'K. Murugan',
+        busNo: demoValue('BUS-04'),
+        routeCode: demoValue('ROUTE-04'),
+        driverName: demoValue('K. Murugan'),
         haltLocation: '',
-        scheduledTime: '07:45 AM',
-        arrivalTime: '08:05 AM',
-        haltDurationMinutes: 20,
+        scheduledTime: demoValue('07:45 AM'),
+        arrivalTime: demoValue('08:05 AM'),
+        haltDurationMinutes: demoValue(20, ''),
         delayReason: 'Heavy Traffic Congestion / Arterial Jam',
         speedAlert: false,
     })
@@ -91,7 +101,7 @@ const CctvGpsHalt = () => {
 
             const matchesRoute =
                 selectedRoute === 'All Routes' ||
-                h.routeCode === selectedRoute.split(':')[0].trim()
+                (h.routeCode === selectedRoute || h.routeCode === selectedRoute.split(':')[0].trim())
 
             const matchesSpeedAlert = !speedAlertOnly || h.speedAlert
 
@@ -123,18 +133,18 @@ const CctvGpsHalt = () => {
                 setTimeout(() => setFeedbackMessage(''), 4000)
                 setForm({
                     date: new Date().toISOString().split('T')[0],
-                    busNo: 'BUS-04',
-                    routeCode: 'ROUTE-04',
-                    driverName: 'K. Murugan',
+                    busNo: demoValue('BUS-04'),
+                    routeCode: demoValue('ROUTE-04'),
+                    driverName: demoValue('K. Murugan'),
                     haltLocation: '',
-                    scheduledTime: '07:45 AM',
-                    arrivalTime: '08:05 AM',
-                    haltDurationMinutes: 20,
+                    scheduledTime: demoValue('07:45 AM'),
+                    arrivalTime: demoValue('08:05 AM'),
+                    haltDurationMinutes: demoValue(20, ''),
                     delayReason: 'Heavy Traffic Congestion / Arterial Jam',
                     speedAlert: false,
                 })
             } else {
-                alert(`Error: ${res.error?.message || 'Failed to log GPS halt'}`)
+                alert(`Error: ${typeof res.error === 'string' ? res.error : res.error?.message || 'Failed to log GPS halt'}`)
             }
         } catch (err) {
             console.error('Error creating GPS halt:', err)
@@ -144,7 +154,7 @@ const CctvGpsHalt = () => {
     const handleAcknowledgeHalt = async (halt) => {
         try {
             const res = await cctvService.acknowledgeGpsHalt(halt.id, {
-                acknowledgedBy: 'Control Room Officer',
+                acknowledgedBy: demoValue('Control Room Officer', me),
                 acknowledgedAt: new Date().toISOString(),
             })
             if (res.success) {
@@ -359,7 +369,7 @@ const CctvGpsHalt = () => {
                         onChange={(e) => setSelectedRoute(e.target.value)}
                         className='px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-teal-500'
                     >
-                        {ROUTES.map((r) => (
+                        {routeFilterOptions.map((r) => (
                             <option key={r} value={r}>{r}</option>
                         ))}
                     </select>
@@ -431,8 +441,18 @@ const CctvGpsHalt = () => {
                                     <input
                                         type='text'
                                         required
+                                        list='cctv-bus-options'
                                         value={form.busNo}
-                                        onChange={(e) => setForm({ ...form, busNo: e.target.value })}
+                                        onChange={(e) => {
+                                            const busNo = e.target.value
+                                            const suggestion = directory.live ? directory.suggestForBus(busNo) : {}
+                                            setForm((prev) => ({
+                                                ...prev,
+                                                busNo,
+                                                routeCode: suggestion.routeNo || prev.routeCode,
+                                                driverName: suggestion.driverName || prev.driverName,
+                                            }))
+                                        }}
                                         placeholder='e.g. BUS-04'
                                         className='w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:ring-2 focus:ring-teal-500 focus:outline-hidden'
                                     />
@@ -444,6 +464,7 @@ const CctvGpsHalt = () => {
                                     <label className='block text-xs font-semibold text-slate-700 mb-1'>Route Code</label>
                                     <input
                                         type='text'
+                                        list='cctv-route-options'
                                         value={form.routeCode}
                                         onChange={(e) => setForm({ ...form, routeCode: e.target.value })}
                                         placeholder='ROUTE-04'
@@ -454,10 +475,14 @@ const CctvGpsHalt = () => {
                                     <label className='block text-xs font-semibold text-slate-700 mb-1'>Driver Name</label>
                                     <input
                                         type='text'
+                                        list='cctv-driver-options'
                                         value={form.driverName}
                                         onChange={(e) => setForm({ ...form, driverName: e.target.value })}
                                         className='w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:ring-2 focus:ring-teal-500 focus:outline-hidden'
                                     />
+                                    <datalist id='cctv-bus-options'>{directory.busOptions.map((b) => <option key={b} value={b} />)}</datalist>
+                                    <datalist id='cctv-route-options'>{directory.routeOptions.map((r) => <option key={r} value={r} />)}</datalist>
+                                    <datalist id='cctv-driver-options'>{directory.driverOptions.map((d) => <option key={d} value={d} />)}</datalist>
                                 </div>
                             </div>
 

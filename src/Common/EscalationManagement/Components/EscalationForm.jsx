@@ -3,7 +3,7 @@ import { UploadCloud, Paperclip, X, Image as ImageIcon, FileText } from 'lucide-
 import { toast } from 'react-toastify'
 import RecipientSelect from './RecipientSelect'
 
-const EscalationForm = ({ form, onChange, roleConfig, readOnly = false, recipientOptions }) => {
+const EscalationForm = ({ form, onChange, roleConfig, readOnly = false, recipientOptions, recipientsLoading = false }) => {
     const fileInputRef = useRef(null)
 
     const handleChange = (field) => (event) => {
@@ -110,7 +110,6 @@ const EscalationForm = ({ form, onChange, roleConfig, readOnly = false, recipien
                     options={recipientOptions}
                     value={form.recipientUserId || ''}
                     onChange={(recipientUserId) => onChange?.({ ...form, recipientUserId })}
-                    options={recipientOptions}
                     disabled={recipientsLoading}
                 />
             ) : (

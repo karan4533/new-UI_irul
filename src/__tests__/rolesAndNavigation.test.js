@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
+// Must come first: installs the in-memory File Room ops fake before the services are linked.
+import { fileRoomLive } from '../services/__tests__/helpers/fileRoomLiveFake.js'
+
 import { ROLES, ROLE_HOME_PATHS, ROLE_PREFIX } from '../constants/roles.js'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -29,9 +32,9 @@ import {
     resolveRoleFromPath,
     ROLE_TO_BASE_PATH,
 } from '../Common/navigation/centralNavigationRegistry.js'
-import { proService } from '../services/modules/proService.js'
-import { fileRoomService } from '../services/modules/fileRoomService.js'
-import { cctvService } from '../services/modules/cctvService.js'
+const { proService } = await import('../services/modules/proService.js')
+const { fileRoomService } = await import('../services/modules/fileRoomService.js')
+const { cctvService } = await import('../services/modules/cctvService.js')
 
 // ============================================================================
 // 1. INSTITUTIONAL ROLES & RBAC DEFINITION
@@ -275,7 +278,8 @@ test('15. Service layer provides telemetry and stats for PRO, File Room, and CCT
     assert.equal(proStats.success, true)
     assert.ok(typeof proStats.data.totalCorrespondence === 'number')
 
-    const fileRoomStats = await fileRoomService.getFileRoomStats()
+    // File Room is live-only: read its stats from the in-memory ops fake.
+    const fileRoomStats = await fileRoomLive.run(() => fileRoomService.getFileRoomStats())
     assert.equal(fileRoomStats.success, true)
     assert.ok(typeof fileRoomStats.data.totalFiles === 'number')
 

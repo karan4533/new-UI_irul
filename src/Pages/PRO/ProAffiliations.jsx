@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { DataTable, StatusBadge } from '../../Common/ui'
 import { proService } from '../../services/modules/proService'
+import { demoValue } from '../../Common/liveDefaults'
 
 const BOARDS = [
     'ALL',
@@ -44,11 +45,11 @@ const ProAffiliations = () => {
         validityEndDate: '',
         renewalDueDate: '',
         status: 'Active / In-Force',
-        fileRoomLocation: 'Cupboard 04, Shelf 01, Box 08',
-        conditionsCompliance: [
+        fileRoomLocation: demoValue('Cupboard 04, Shelf 01, Box 08'),
+        conditionsCompliance: demoValue([
             { id: 1, conditionText: 'Maintain mandatory student-teacher ratio of 1:30', deadline: '2026-12-31', status: 'Complied' },
             { id: 2, conditionText: 'Annual fire safety certificate renewal submission', deadline: '2026-06-30', status: 'Complied' },
-        ],
+        ], []),
     })
 
     const loadData = async () => {
@@ -91,7 +92,7 @@ const ProAffiliations = () => {
         }
 
         try {
-            const res = await proService.createAffiliation(form)
+            const res = await proService.createAffiliation({ ...form, conditionsCompliance: (form.conditionsCompliance || []).filter((c) => String(c.conditionText || '').trim()) })
             if (res.success) {
                 setAffiliations((prev) => [res.data, ...prev])
                 setShowAddModal(false)
@@ -393,6 +394,64 @@ const ProAffiliations = () => {
                                         className='w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:ring-2 focus:ring-teal-500 focus:outline-hidden'
                                     />
                                 </div>
+                            </div>
+
+
+                            <div className='space-y-2'>
+                                <div className='flex items-center justify-between'>
+                                    <label className='block text-xs font-semibold text-slate-700'>Affiliation conditions to track</label>
+                                    <button
+                                        type='button'
+                                        onClick={() =>
+                                            setForm({
+                                                ...form,
+                                                conditionsCompliance: [
+                                                    ...(form.conditionsCompliance || []),
+                                                    { id: Date.now(), conditionText: '', deadline: '', status: 'Pending' },
+                                                ],
+                                            })
+                                        }
+                                        className='text-xs font-semibold text-teal-700 hover:text-teal-900'
+                                    >
+                                        + Add condition
+                                    </button>
+                                </div>
+                                {(form.conditionsCompliance || []).map((cond, idx) => (
+                                    <div key={cond.id} className='grid grid-cols-[1fr_9rem_auto] gap-2'>
+                                        <input
+                                            type='text'
+                                            value={cond.conditionText}
+                                            placeholder='Condition set by the board'
+                                            onChange={(e) =>
+                                                setForm({
+                                                    ...form,
+                                                    conditionsCompliance: form.conditionsCompliance.map((c, i) => (i === idx ? { ...c, conditionText: e.target.value } : c)),
+                                                })
+                                            }
+                                            className='px-3 py-2 text-xs rounded-xl border border-slate-200 focus:ring-2 focus:ring-teal-500 focus:outline-hidden'
+                                        />
+                                        <input
+                                            type='date'
+                                            value={cond.deadline}
+                                            onChange={(e) =>
+                                                setForm({
+                                                    ...form,
+                                                    conditionsCompliance: form.conditionsCompliance.map((c, i) => (i === idx ? { ...c, deadline: e.target.value } : c)),
+                                                })
+                                            }
+                                            className='px-3 py-2 text-xs rounded-xl border border-slate-200 focus:ring-2 focus:ring-teal-500 focus:outline-hidden'
+                                        />
+                                        <button
+                                            type='button'
+                                            onClick={() =>
+                                                setForm({ ...form, conditionsCompliance: form.conditionsCompliance.filter((_, i) => i !== idx) })
+                                            }
+                                            className='text-xs font-semibold text-rose-600'
+                                        >
+                                            Remove
+                                        </button>
+                                    </div>
+                                ))}
                             </div>
 
                             <div className='flex items-center justify-end gap-2 pt-3 border-t border-slate-100'>

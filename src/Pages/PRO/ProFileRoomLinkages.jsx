@@ -13,22 +13,50 @@ import {
 import { DataTable, StatusBadge } from '../../Common/ui'
 import { proService } from '../../services/modules/proService'
 import { fileRoomService } from '../../services/modules/fileRoomService'
+import { apiClient } from '../../services/api/apiClient'
+import { isLiveApiEnabled } from '../../services/api/tokenStore'
+
+const STATUTORY_PATTERN = /(pro\b|public relations|government|statutory|affiliation|licen[sc]e|noc\b|lease|deed|recognition|cbse|fire|permit|challan)/i
+const isStatutoryFile = (file) =>
+    STATUTORY_PATTERN.test(
+        [file.ownerDepartment, file.department, file.category, file.documentType, file.fileName].filter(Boolean).join(' '),
+    )
+
+const locationParts = (loc) => {
+    const source = loc && typeof loc === 'object' ? loc : {}
+    return [
+        source.room,
+        source.cupboardRack || source.rackNo,
+        source.shelfLevel || source.shelfNo,
+        source.boxFolder || source.boxNo,
+    ].filter(Boolean)
+}
 
 const ProFileRoomLinkages = () => {
     const [linkedFiles, setLinkedFiles] = useState([])
     const [loading, setLoading] = useState(true)
     const [searchQuery, setSearchQuery] = useState('')
+    const [loadError, setLoadError] = useState('')
+    const [statutoryOnly, setStatutoryOnly] = useState(true)
+    const live = isLiveApiEnabled()
 
     const loadData = async () => {
         setLoading(true)
+        setLoadError('')
         try {
-            const res = await fileRoomService.getFiles({ ownerDepartment: 'PRO' })
+            // Live: the File Room register is the single source of truth (ops collection fileroom-register).
+            const res = live
+                ? await apiClient.get('/api/v1/ops/fileroom-register', { skipMock: true })
+                : await fileRoomService.getFiles({ ownerDepartment: 'PRO' })
             if (res.success && Array.isArray(res.data)) {
-                // If specific PRO files exist, use them; otherwise get all files relating to governance/affiliation
                 setLinkedFiles(res.data)
+            } else {
+                setLinkedFiles([])
+                setLoadError(typeof res.error === 'string' ? res.error : 'Could not load the File Room register.')
             }
         } catch (err) {
             console.error('Failed to load file room linkages:', err)
+            setLoadError('Could not load the File Room register.')
         } finally {
             setLoading(false)
         }
@@ -40,6 +68,7 @@ const ProFileRoomLinkages = () => {
 
     const filtered = linkedFiles.filter((f) => {
         const q = searchQuery.toLowerCase().trim()
+        if (live && statutoryOnly && !isStatutoryFile(f)) return false
         return (
             !q ||
             f.fileRefNo?.toLowerCase().includes(q) ||
@@ -76,10 +105,10 @@ const ProFileRoomLinkages = () => {
             label: 'Physical Coordinates (Archive)',
             required: true,
             render: (row) => {
-                const loc = row.storageLocation || {}
+                const parts = locationParts(row.storageLocation)
                 return (
                     <div className='font-mono text-xs text-slate-700 bg-slate-50 px-2 py-1 rounded border border-slate-100'>
-                        {loc.room || 'Vault'} · {loc.cupboardRack || 'Rack A'} · {loc.shelfLevel || 'S1'} · {loc.boxFolder || 'Box 01'}
+                        {parts.length ? parts.join(' · ') : 'Location not recorded'}
                     </div>
                 )
             },
@@ -134,12 +163,22 @@ const ProFileRoomLinkages = () => {
                 </div>
             </div>
 
+            {loadError && (
+                <div className='rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-800'>{loadError}</div>
+            )}
+
             {/* Table */}
             <div className='bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden'>
                 <div className='p-4 border-b border-slate-100 flex items-center justify-between'>
                     <h2 className='text-sm font-bold text-slate-900'>
                         Archived Statutory Files ({filtered.length})
                     </h2>
+                    {live && (
+                        <label className='flex items-center gap-2 text-xs font-medium text-slate-600'>
+                            <input type='checkbox' checked={statutoryOnly} onChange={(e) => setStatutoryOnly(e.target.checked)} />
+                            Statutory &amp; government files only
+                        </label>
+                    )}
                     <div className='relative w-64'>
                         <Search className='w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2' />
                         <input
@@ -155,7 +194,7 @@ const ProFileRoomLinkages = () => {
                     <DataTable
                         columns={columns}
                         data={filtered}
-                        emptyMessage='No physical files found in archive for PRO custody.'
+                        emptyMessage={loading ? 'Loading File Room register...' : 'No physical files found in archive for PRO custody.'}
                     />
                 </div>
             </div>

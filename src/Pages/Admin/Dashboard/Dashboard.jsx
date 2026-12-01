@@ -114,9 +114,10 @@ const Dashboard = () => {
                 description='A focused view of admissions, records, approvals and access-control work that needs attention.'
                 roleContext='Administrator workspace'
                 metrics={metrics}
-                queues={visibleQueues}
+                queues={queues}
+                live={live}
                 quickActions={quickActions}
-                lastUpdated={lastUpdated}
+                lastUpdated={live ? (liveKpis ? `Live · as of ${liveKpis.asOf || 'today'}` : 'Live data unavailable') : undefined}
             />
         </section>
     )

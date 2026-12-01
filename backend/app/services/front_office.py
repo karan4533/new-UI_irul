@@ -55,6 +55,9 @@ def _can_read(db: Session, actor: User, collection: str | None = None) -> bool:
         return True
     if collection == "material-gate-passes" and code == "stationerystoremanager":
         return True
+    # Camera Room sees the store registers on its Stores & Procurement page (read-only).
+    if collection in {"goods-received-passes", "material-gate-passes"} and code == "cctv":
+        return True
     return bool(collection and collection.endswith("gate-passes") and code in _GATE_PASS_READERS)
 
 

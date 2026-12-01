@@ -82,6 +82,7 @@ class MockAdapter {
       'pro_affiliations': this.loadStore('pro_affiliations', INITIAL_PRO_DATA.affiliations),
       'pro_permits': this.loadStore('pro_permits', INITIAL_PRO_DATA.permits),
       'pro_inspections': this.loadStore('pro_inspections', INITIAL_PRO_DATA.inspections),
+      'pro_challans': this.loadStore('pro_challans', INITIAL_PRO_DATA.challans),
 
       'fileroom_files': this.loadStore('fileroom_files', INITIAL_FILE_ROOM_DATA.files),
       'fileroom_inward': this.loadStore('fileroom_inward', INITIAL_FILE_ROOM_DATA.inwardRegister),
@@ -96,6 +97,7 @@ class MockAdapter {
       'cctv_gps_halts': this.loadStore('cctv_gps_halts', INITIAL_CCTV_DATA.gpsHalts || []),
       'cctv_bus_last_drops': this.loadStore('cctv_bus_last_drops', INITIAL_CCTV_DATA.busLastDrops || []),
       'cctv_bus_cameras': this.loadStore('cctv_bus_cameras', INITIAL_CCTV_DATA.busCameraAudits || []),
+      'cctv_retention_logs': this.loadStore('cctv_retention_logs', INITIAL_CCTV_DATA.retentionLogs || []),
 
       'hostel_blocks': this.loadStore('hostel_blocks', INITIAL_HOSTEL_DATA.blocks),
       'hostel_rooms': this.loadStore('hostel_rooms', INITIAL_HOSTEL_DATA.rooms),

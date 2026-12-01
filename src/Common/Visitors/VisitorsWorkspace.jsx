@@ -16,7 +16,6 @@ import { isLiveApiEnabled } from '../../services/api/tokenStore'
 import { listGateVisitors, upsertGateVisitor } from '../../services/api/gateApiService'
 import {
     getVisitorLogs,
-    hydrateVisitorLogsFromApi,
     registerVisitorCheckIn,
     recordVisitorCheckOut,
     calculateVisitDuration,
@@ -52,27 +51,17 @@ export default function VisitorsWorkspace({ roleOverride = null }) {
     }
 
     // Live API hydrate (ops:gate-visitors)
-    useEffect(() => {
-        if (!isLiveApiEnabled()) {
-            setLiveLoading(false)
-            return undefined
-        }
-        let cancelled = false
+    const loadLive = useCallback(async () => {
         setLiveLoading(true)
         setLiveError('')
-        hydrateVisitorLogsFromApi({ force: true })
-            .then(() => {
-                if (cancelled) return
-                setLiveLoading(false)
-                setRefreshKey((k) => k + 1)
-            })
-            .catch((err) => {
-                if (cancelled) return
-                setLiveLoading(false)
-                setLiveError(err?.message || 'Visitors could not be loaded.')
-                setRefreshKey((k) => k + 1)
-            })
-        return () => { cancelled = true }
+        const res = await listGateVisitors()
+        setLiveLoading(false)
+        if (!res.success) {
+            setLiveRows([])
+            setLiveError(typeof res.error === 'string' ? res.error : 'Visitors could not be loaded.')
+            return
+        }
+        setLiveRows(Array.isArray(res.data) ? res.data : [])
     }, [])
 
     // Live sync event listener

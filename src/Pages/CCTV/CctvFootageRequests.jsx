@@ -23,6 +23,36 @@ import {
 } from 'lucide-react'
 import { DataTable, StatusBadge } from '../../Common/ui'
 import { cctvService } from '../../services/modules/cctvService'
+import { isLiveApiEnabled } from '../../services/api/tokenStore'
+import { demoValue } from '../../Common/liveDefaults'
+
+const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024
+
+const readFileAsDataUrl = (file) =>
+    new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result || ''))
+        reader.onerror = () => reject(reader.error || new Error('Could not read the file.'))
+        reader.readAsDataURL(file)
+    })
+
+const openAttachment = (row) => {
+    const data = String(row.attachmentData || '')
+    if (!data.startsWith('data:') || data.includes('mockAttachmentData_')) {
+        alert(`Supporting Attachment:\nFilename: ${row.attachmentFileName}\nAssociated with Requisition ${row.id}`)
+        return
+    }
+    try {
+        const [meta, payload] = data.split(',')
+        const mime = (meta.match(/data:([^;]+)/) || [])[1] || 'application/octet-stream'
+        const bytes = Uint8Array.from(atob(payload), (c) => c.charCodeAt(0))
+        window.open(URL.createObjectURL(new Blob([bytes], { type: mime })), '_blank', 'noopener')
+    } catch {
+        alert(`Could not open ${row.attachmentFileName}.`)
+    }
+}
+
+const errorText = (res, fallback) => (typeof res?.error === 'string' ? res.error : res?.error?.message || fallback)
 
 const REASON_CATEGORIES = [
     'ALL',
@@ -51,13 +81,13 @@ const CctvFootageRequests = () => {
     // Request form
     const [form, setForm] = useState({
         incidentDate: new Date().toISOString().split('T')[0],
-        timeWindowStart: '08:15 AM',
-        timeWindowEnd: '08:45 AM',
-        cameraIds: ['CAM-01'],
-        requesterId: 'EMP-TCH-008',
-        requesterName: 'M. Anand (Academics Coordinator)',
-        requesterRole: 'Academic Coordinator',
-        department: 'Academics',
+        timeWindowStart: demoValue('08:15 AM'),
+        timeWindowEnd: demoValue('08:45 AM'),
+        cameraIds: demoValue(['CAM-01'], []),
+        requesterId: demoValue('EMP-TCH-008'),
+        requesterName: demoValue('M. Anand (Academics Coordinator)'),
+        requesterRole: demoValue('Academic Coordinator'),
+        department: demoValue('Academics'),
         reasonCategory: 'Student Disciplinary Investigation',
         justificationText: '',
         attachmentFileName: '',
@@ -96,9 +126,9 @@ const CctvFootageRequests = () => {
             const q = searchQuery.toLowerCase().trim()
             const matchesSearch =
                 !q ||
-                r.id.toLowerCase().includes(q) ||
-                r.requesterName.toLowerCase().includes(q) ||
-                r.reasonCategory.toLowerCase().includes(q) ||
+                String(r.id || '').toLowerCase().includes(q) ||
+                String(r.requesterName || '').toLowerCase().includes(q) ||
+                String(r.reasonCategory || '').toLowerCase().includes(q) ||
                 r.justificationText?.toLowerCase().includes(q)
 
             return matchesStage && matchesSearch
@@ -121,13 +151,13 @@ const CctvFootageRequests = () => {
                 setTimeout(() => setFeedbackMessage(''), 4000)
                 setForm({
                     incidentDate: new Date().toISOString().split('T')[0],
-                    timeWindowStart: '08:15 AM',
-                    timeWindowEnd: '08:45 AM',
-                    cameraIds: ['CAM-01'],
-                    requesterId: 'EMP-TCH-008',
-                    requesterName: 'M. Anand (Academics Coordinator)',
-                    requesterRole: 'Academic Coordinator',
-                    department: 'Academics',
+                    timeWindowStart: demoValue('08:15 AM'),
+                    timeWindowEnd: demoValue('08:45 AM'),
+                    cameraIds: demoValue(['CAM-01'], []),
+                    requesterId: demoValue('EMP-TCH-008'),
+                    requesterName: demoValue('M. Anand (Academics Coordinator)'),
+                    requesterRole: demoValue('Academic Coordinator'),
+                    department: demoValue('Academics'),
                     reasonCategory: 'Student Disciplinary Investigation',
                     justificationText: '',
                     attachmentFileName: '',
@@ -135,7 +165,7 @@ const CctvFootageRequests = () => {
                     isSensitive: false,
                 })
             } else {
-                alert(`Error: ${res.error?.message || 'Failed to submit request'}`)
+                alert(`Error: ${errorText(res, 'Failed to submit request')}`)
             }
         } catch (err) {
             console.error('Error submitting footage request:', err)
@@ -152,7 +182,7 @@ const CctvFootageRequests = () => {
                 role,
                 approved: approvalDecision,
                 remarks: approvalRemarks || (approvalDecision ? 'Approved per SOP protocol.' : 'Rejected.'),
-                reviewerName: reviewerName || `${role} Reviewer`,
+                reviewerName: reviewerName || (isLiveApiEnabled() ? '' : `${role} Reviewer`),
             })
 
             if (res.success) {
@@ -165,7 +195,7 @@ const CctvFootageRequests = () => {
                 setReviewerName('')
                 loadData()
             } else {
-                alert(`Approval Error: ${res.error?.message || 'Failed to process tier approval'}`)
+                alert(`Approval Error: ${errorText(res, 'Failed to process tier approval')}`)
             }
         } catch (err) {
             console.error('Approval tier submission failed:', err)
@@ -232,7 +262,7 @@ const CctvFootageRequests = () => {
                         type='button'
                         onClick={(e) => {
                             e.stopPropagation()
-                            alert(`Supporting Attachment:\nFilename: ${row.attachmentFileName}\nAssociated with Requisition ${row.id}`)
+                            openAttachment(row)
                         }}
                         className='inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-800 text-[11px] font-medium transition-colors'
                         title={`Click to view ${row.attachmentFileName}`}
@@ -532,6 +562,27 @@ const CctvFootageRequests = () => {
 
                             <div className='grid grid-cols-2 gap-3'>
                                 <div>
+                                    <label className='block text-xs font-semibold text-slate-700 mb-1'>Requester Employee / Student ID</label>
+                                    <input
+                                        type='text'
+                                        value={form.requesterId}
+                                        onChange={(e) => setForm({ ...form, requesterId: e.target.value })}
+                                        className='w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:ring-2 focus:ring-teal-500 focus:outline-hidden'
+                                    />
+                                </div>
+                                <div>
+                                    <label className='block text-xs font-semibold text-slate-700 mb-1'>Requester Role / Designation</label>
+                                    <input
+                                        type='text'
+                                        value={form.requesterRole}
+                                        onChange={(e) => setForm({ ...form, requesterRole: e.target.value })}
+                                        className='w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:ring-2 focus:ring-teal-500 focus:outline-hidden'
+                                    />
+                                </div>
+                            </div>
+
+                            <div className='grid grid-cols-2 gap-3'>
+                                <div>
                                     <label className='block text-xs font-semibold text-slate-700 mb-1'>Requester Full Name *</label>
                                     <input
                                         type='text'
@@ -569,14 +620,27 @@ const CctvFootageRequests = () => {
                                 <label className='block text-xs font-semibold text-slate-700 mb-1'>Supporting Document / FIR / Incident Copy (Attachment)</label>
                                 <input
                                     type='file'
-                                    onChange={(e) => {
+                                    onChange={async (e) => {
                                         const file = e.target.files?.[0]
-                                        if (file) {
+                                        if (!file) return
+                                        if (!isLiveApiEnabled()) {
                                             setForm({
                                                 ...form,
                                                 attachmentFileName: file.name,
                                                 attachmentData: `data:${file.type || 'application/pdf'};base64,mockAttachmentData_${file.name}`,
                                             })
+                                            return
+                                        }
+                                        if (file.size > MAX_ATTACHMENT_BYTES) {
+                                            alert('Attachment is larger than 2 MB. Please upload a smaller scan.')
+                                            e.target.value = ''
+                                            return
+                                        }
+                                        try {
+                                            const dataUrl = await readFileAsDataUrl(file)
+                                            setForm((prev) => ({ ...prev, attachmentFileName: file.name, attachmentData: dataUrl }))
+                                        } catch {
+                                            alert('Could not read the selected file.')
                                         }
                                     }}
                                     className='w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-teal-50 file:text-teal-700 hover:file:bg-teal-100 cursor-pointer'
@@ -690,8 +754,11 @@ const CctvFootageRequests = () => {
                                     type='text'
                                     value={reviewerName}
                                     onChange={(e) => setReviewerName(e.target.value)}
+                                    required={isLiveApiEnabled()}
                                     placeholder={
-                                        approvalModal.role === 'HOD'
+                                        isLiveApiEnabled()
+                                            ? 'Name and designation of the reviewing executive'
+                                            : approvalModal.role === 'HOD'
                                             ? 'Department Head'
                                             : approvalModal.role === 'JD'
                                             ? 'Dr. K. S. Sundaram (Joint Director)'

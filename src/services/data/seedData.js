@@ -152,6 +152,79 @@ export const INITIAL_PRO_DATA = {
       status: 'Action Required',
       reportAttachmentUrl: '/reports/sanitary_insp_2026.pdf'
     }
+  ],
+  // Demo-mode only: live mode reads/writes the pro-challans ops collection.
+  challans: [
+      {
+          id: 'CHAL-2026-001',
+          challanNumber: 'TN-TREAS-MDU-2026-9921',
+          statutoryPurpose: 'Tamil Nadu Fire & Rescue Annual Inspection & NOC Fee',
+          issuingDepartment: 'Fire & Rescue Services',
+          amount: 25000,
+          paymentDate: '2026-01-10',
+          bankTreasuryBranch: 'SBI Treasury Branch, Madurai Central',
+          linkedFinanceVoucherId: 'VOUCH-2026-FIN-0881',
+          verificationStatus: 'Verified with Finance',
+          permitRef: 'PERMIT-2026-001',
+          verifiedBy: 'A. Ramanathan (Account Head)',
+          verifiedDate: '2026-01-11',
+      },
+      {
+          id: 'CHAL-2026-002',
+          challanNumber: 'CBSE-AFF-FEE-2026-4412',
+          statutoryPurpose: 'CBSE Secondary & Senior Secondary Annual Affiliation Extension Fee',
+          issuingDepartment: 'CBSE Regional Office',
+          amount: 50000,
+          paymentDate: '2026-01-18',
+          bankTreasuryBranch: 'Canara Bank (Direct CBSE Gateway Transfer)',
+          linkedFinanceVoucherId: 'VOUCH-2026-FIN-0912',
+          verificationStatus: 'Verified with Finance',
+          permitRef: 'AFF-2026-001',
+          verifiedBy: 'A. Ramanathan (Account Head)',
+          verifiedDate: '2026-01-19',
+      },
+      {
+          id: 'CHAL-2026-003',
+          challanNumber: 'DTCP-PLAN-SCRUT-2026-102',
+          statutoryPurpose: 'Directorate of Town & Country Planning (DTCP) Building Stability Scrutiny',
+          issuingDepartment: 'Revenue Dept & DTCP',
+          amount: 35000,
+          paymentDate: '2026-02-05',
+          bankTreasuryBranch: 'Madurai District Treasury e-Challan Portal',
+          linkedFinanceVoucherId: 'VOUCH-2026-FIN-1004',
+          verificationStatus: 'Verified with Finance',
+          permitRef: 'PERMIT-2026-002',
+          verifiedBy: 'A. Ramanathan (Account Head)',
+          verifiedDate: '2026-02-06',
+      },
+      {
+          id: 'CHAL-2026-004',
+          challanNumber: 'TNPCB-AIR-WATER-2026-78',
+          statutoryPurpose: 'Pollution Control Board Consent Renewal Inspection Statutory Fee',
+          issuingDepartment: 'TNPCB Regional Office',
+          amount: 18500,
+          paymentDate: '2026-03-01',
+          bankTreasuryBranch: 'Indian Bank Government Treasury Counter',
+          linkedFinanceVoucherId: 'VOUCH-2026-FIN-1120',
+          verificationStatus: 'Pending Finance Audit',
+          permitRef: 'PERMIT-2026-004',
+          verifiedBy: null,
+          verifiedDate: null,
+      },
+      {
+          id: 'CHAL-2026-005',
+          challanNumber: 'RTE-RECOG-GOV-2026-012',
+          statutoryPurpose: 'Right to Education (RTE) Section 12(1)(c) Compliance Processing Fee',
+          issuingDepartment: 'Directorate of School Education',
+          amount: 12000,
+          paymentDate: '2026-03-10',
+          bankTreasuryBranch: 'SBI Treasury Branch',
+          linkedFinanceVoucherId: 'VOUCH-2026-FIN-1155',
+          verificationStatus: 'Pending Finance Audit',
+          permitRef: 'AFF-2026-004',
+          verifiedBy: null,
+          verifiedDate: null,
+      },
   ]
 };
 
@@ -733,7 +806,46 @@ export const INITIAL_CCTV_DATA = {
       incidentReported: false,
       inspectorName: 'M. Gnanam'
     }
-  ]
+  ],
+  // Demo-mode only: live mode reads cctv-retention-logs from the FastAPI ops collection.
+  retentionLogs: [
+    {
+      id: 'PURGE-2026-003',
+      purgeDate: '2026-03-01',
+      retentionPolicy: 'Standard 45-Day Routine Buffer Cycle',
+      purgedTimeRange: '2026-01-01 to 2026-01-15',
+      totalCamerasPurged: 45,
+      storageFreedTB: '14.8 TB',
+      purgedBy: 'Automatic NVR Cron Engine',
+      auditedBy: 'Dr. K. S. Sundaram (Joint Director)',
+      markedFootageExempted: 4,
+      status: 'Audit Certified',
+    },
+    {
+      id: 'PURGE-2026-002',
+      purgeDate: '2026-02-15',
+      retentionPolicy: 'Standard 45-Day Routine Buffer Cycle',
+      purgedTimeRange: '2025-12-16 to 2025-12-31',
+      totalCamerasPurged: 45,
+      storageFreedTB: '15.2 TB',
+      purgedBy: 'Automatic NVR Cron Engine',
+      auditedBy: 'Dr. K. S. Sundaram (Joint Director)',
+      markedFootageExempted: 3,
+      status: 'Audit Certified',
+    },
+    {
+      id: 'PURGE-2026-001',
+      purgeDate: '2026-02-01',
+      retentionPolicy: 'Standard 45-Day Routine Buffer Cycle',
+      purgedTimeRange: '2025-12-01 to 2025-12-15',
+      totalCamerasPurged: 45,
+      storageFreedTB: '14.5 TB',
+      purgedBy: 'Automatic NVR Cron Engine',
+      auditedBy: 'Dr. K. S. Sundaram (Joint Director)',
+      markedFootageExempted: 2,
+      status: 'Audit Certified',
+    },
+  ],
 };
 
 export const INITIAL_HOSTEL_DATA = {

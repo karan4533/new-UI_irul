@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { DataTable, StatusBadge } from '../../Common/ui'
 import { proService } from '../../services/modules/proService'
+import { demoValue } from '../../Common/liveDefaults'
 
 const PERMIT_TYPES = [
     'ALL',
@@ -49,7 +50,7 @@ const ProPermits = () => {
         expiryDate: '',
         renewalNoticeDays: 60,
         feePaymentReceipt: '',
-        physicalFileRef: 'FILE-2026-006',
+        physicalFileRef: demoValue('FILE-2026-006'),
         status: 'Valid',
     })
 
@@ -108,7 +109,7 @@ const ProPermits = () => {
                     expiryDate: '',
                     renewalNoticeDays: 60,
                     feePaymentReceipt: '',
-                    physicalFileRef: 'FILE-2026-006',
+                    physicalFileRef: demoValue('FILE-2026-006'),
                     status: 'Valid',
                 })
             } else {
@@ -507,7 +508,7 @@ const ProPermits = () => {
                                         type='text'
                                         value={form.physicalFileRef}
                                         onChange={(e) => setForm({ ...form, physicalFileRef: e.target.value })}
-                                        placeholder='FILE-2026-006'
+                                        placeholder='File Room reference'
                                         className='w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:ring-2 focus:ring-teal-500 focus:outline-hidden font-mono'
                                     />
                                 </div>

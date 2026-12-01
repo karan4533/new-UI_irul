@@ -1,7 +1,10 @@
-import test from 'node:test';
+import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
+// Must come before the barrel import: installs the in-memory File Room ops fake.
+import { fileRoomLive } from './helpers/fileRoomLiveFake.js';
+
+const {
   apiClient,
   mockAdapter,
   createSuccessResponse,
@@ -24,6 +27,12 @@ import {
   awardsService,
   transportService,
 } from '../index.js';
+
+// The File Room test turns the live gate on; keep every other test in demo mode.
+afterEach(() => {
+  fileRoomLive.on = false;
+  fileRoomLive.reset();
+});
 
 test('1. Central API Client & Standard Response Envelope', async () => {
   const successRes = createSuccessResponse({ id: 'TEST-1' }, { total: 1, page: 1, pageSize: 10 });
@@ -96,6 +105,8 @@ test('2. PRO Domain Service (Correspondence, Affiliations, Permits & Compliance 
 });
 
 test('3. File Room Service (Registration, 4-Tier Coordinates, Confidentiality & Overdue Check)', async () => {
+  fileRoomLive.on = true;
+  fileRoomLive.reset();
   mockAdapter.resetDatabase();
 
   // 1. Direct File Registration with 4-Tier Storage Coordinates
@@ -168,7 +179,21 @@ test('3. File Room Service (Registration, 4-Tier Coordinates, Confidentiality & 
   assert.equal(returnRes.success, true);
   assert.equal(returnRes.data.file.currentLocationStatus, 'In File Room');
 
-  // 5. Overdue Files Detection
+  // 5. Overdue Files Detection: issue a returnable file whose return date has already passed
+  const overdueFile = await fileRoomService.registerFile({
+    fileRefNo: 'TEST/OVERDUE/2026/01',
+    fileName: 'Overdue Loan Register',
+    category: 'Financial Audit Registers, Ledgers & Vouchers',
+    ownerDepartment: 'Finance',
+    confidentiality: CONFIDENTIALITY_TIERS.STANDARD,
+  });
+  await fileRoomService.requestCheckout({
+    fileId: overdueFile.data.id,
+    requestedById: 'EMP-FIN-001',
+    requestedByName: 'Finance Clerk',
+    purpose: 'Audit query',
+    expectedReturnDate: '2020-01-01',
+  });
   const overdueRes = await fileRoomService.checkOverdueFiles();
   assert.equal(overdueRes.success, true);
   assert.ok(overdueRes.data.length >= 1);

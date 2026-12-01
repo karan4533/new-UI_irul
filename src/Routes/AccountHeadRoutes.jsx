@@ -18,6 +18,7 @@ import BookFee from '../Pages/AccountHead/BookFee/BookFee'
 import AnnualBudget from '../Pages/AccountHead/AnnualBudget/AnnualBudget'
 import PaymentVouchers from '../Pages/AccountHead/PaymentVouchers/PaymentVouchers'
 import PosEdcSyncWorkspace from '../Pages/AccountHead/PosEdcSync/PosEdcSyncWorkspace'
+import ProChallans from '../Pages/PRO/ProChallans'
 
 const AccountHeadRoutes = () => {
     return (
@@ -33,6 +34,7 @@ const AccountHeadRoutes = () => {
             <Route path="/account-head/reports-analytics" element={<ReportsAnalytics />} />
             <Route path="/account-head/settings" element={<Settings />} />
             <Route path="/account-head/pos-sync" element={<PosEdcSyncWorkspace />} />
+            <Route path="/account-head/pro-challans" element={<ProChallans financeView />} />
             <Route path="/account-head/payment-vouchers" element={<PaymentVouchers />} />
             <Route path="/account-head/book-fee" element={<BookFee />} />
             <Route path="/account-head/annual-budget" element={<AnnualBudget />} />

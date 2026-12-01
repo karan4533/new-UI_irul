@@ -16,6 +16,9 @@ import {
 } from 'lucide-react'
 import { DataTable, StatusBadge } from '../../Common/ui'
 import { cctvService } from '../../services/modules/cctvService'
+import { useAuth } from '../../context/AuthContext'
+import { demoValue, actorLabel } from '../../Common/liveDefaults'
+import { isLiveApiEnabled } from '../../services/api/tokenStore'
 
 const AUDIO_ZONES = [
     'Senior Academic Wing',
@@ -37,6 +40,8 @@ const CATEGORIES = [
 ]
 
 const CctvPaAnnouncements = () => {
+    const auth = useAuth()
+    const me = actorLabel(auth, 'Camera Room')
     const [announcements, setAnnouncements] = useState([])
     const [loading, setLoading] = useState(true)
     const [searchQuery, setSearchQuery] = useState('')
@@ -51,10 +56,10 @@ const CctvPaAnnouncements = () => {
         date: new Date().toISOString().split('T')[0],
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         category: 'General',
-        targetZones: ['Senior Academic Wing', 'Junior Wing'],
+        targetZones: demoValue(['Senior Academic Wing', 'Junior Wing'], []),
         message: '',
-        announcedBy: 'S. Selvakumar (Control Room)',
-        authorizedBy: 'Dr. K. S. Sundaram (Joint Director)',
+        announcedBy: demoValue('S. Selvakumar (Control Room)', me),
+        authorizedBy: demoValue('Dr. K. S. Sundaram (Joint Director)'),
         isEmergency: false,
     })
 
@@ -113,20 +118,20 @@ const CctvPaAnnouncements = () => {
             if (res.success) {
                 setAnnouncements((prev) => [res.data, ...prev])
                 setShowCreateModal(false)
-                setFeedbackMessage(`PA broadcast ${res.data.id} published to ${res.data.targetZones.length} audio zone(s).`)
+                setFeedbackMessage(`PA announcement ${res.data.id} ${isLiveApiEnabled() ? 'logged for' : 'published to'} ${res.data.targetZones.length} audio zone(s).`)
                 setTimeout(() => setFeedbackMessage(''), 4000)
                 setForm({
                     date: new Date().toISOString().split('T')[0],
                     time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                     category: 'General',
-                    targetZones: ['Senior Academic Wing', 'Junior Wing'],
+                    targetZones: demoValue(['Senior Academic Wing', 'Junior Wing'], []),
                     message: '',
-                    announcedBy: 'S. Selvakumar (Control Room)',
-                    authorizedBy: 'Dr. K. S. Sundaram (Joint Director)',
+                    announcedBy: demoValue('S. Selvakumar (Control Room)', me),
+                    authorizedBy: demoValue('Dr. K. S. Sundaram (Joint Director)'),
                     isEmergency: false,
                 })
             } else {
-                alert(`Error: ${res.error?.message || 'Failed to broadcast PA announcement'}`)
+                alert(`Error: ${typeof res.error === 'string' ? res.error : res.error?.message || 'Failed to broadcast PA announcement'}`)
             }
         } catch (err) {
             console.error('Error creating PA announcement:', err)
@@ -260,7 +265,7 @@ const CctvPaAnnouncements = () => {
                         title='Play audio speech simulation'
                     >
                         <Volume2 className='w-3.5 h-3.5 text-teal-600' />
-                        {simulatingAudio === row.id ? 'Broadcasting...' : 'Play'}
+                        {simulatingAudio === row.id ? (isLiveApiEnabled() ? 'Previewing...' : 'Broadcasting...') : (isLiveApiEnabled() ? 'Preview' : 'Play')}
                     </button>
                     <button
                         type='button'

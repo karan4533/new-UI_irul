@@ -42,6 +42,7 @@ import {
 } from './employeeActivityMonitoringData'
 import { ENTERPRISE_EMPLOYEES } from '../AttendanceAndLeave/attendanceLeaveData'
 import { isLiveApiEnabled } from '../../services/api/tokenStore'
+import { DataSourceIndicator } from '../ui'
 
 export default function DepartmentActivityMonitoringWorkspace({ defaultTab = 'activity-stream', roleOverride = null }) {
     const { role: authRole, email: authEmail, name: authName } = useAuth()

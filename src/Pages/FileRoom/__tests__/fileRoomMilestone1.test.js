@@ -1,24 +1,50 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { fileRoomService } from '../../../services/modules/fileRoomService.js';
-import { mockAdapter } from '../../../services/api/mockAdapter.js';
-import { CONFIDENTIALITY_TIERS } from '../../../services/models/index.js';
+// Must come first: installs the in-memory File Room ops fake before the service is linked.
+import { fileRoomLive } from '../../../services/__tests__/helpers/fileRoomLiveFake.js';
+
+// File Room is live-only: the real service runs against the fake ops collections, no demo data.
+fileRoomLive.on = true;
+const { CONFIDENTIALITY_TIERS } = await import('../../../services/models/index.js');
+const { fileRoomService } = await import('../../../services/modules/fileRoomService.js');
+
+const resetDatabase = () => fileRoomLive.reset();
+
+const registerTestFile = (overrides = {}) =>
+  fileRoomService.registerFile({
+    fileRefNo: 'TEST/M1/2026/001',
+    fileName: 'Test Land Deed Dossier',
+    category: 'Legal, Land Deeds, Lease & Trust Documents',
+    confidentiality: CONFIDENTIALITY_TIERS.CONFIDENTIAL,
+    ownerDepartment: 'Administration',
+    storageCoordinates: { rackNumber: 'RACK-T', shelfNumber: 'SHELF-1', boxNumber: 'BOX-1' },
+    ...overrides,
+  });
 
 test('File Room M1 - Date Range & Exclusion Filtering', async () => {
-  mockAdapter.resetDatabase();
+  resetDatabase();
+
+  await registerTestFile({ fileRefNo: 'M1/DATE/1', accessionDate: '2026-02-10' });
+  await registerTestFile({ fileRefNo: 'M1/DATE/2', accessionDate: '2026-05-20' });
+  await registerTestFile({
+    fileRefNo: 'M1/STAFF/1',
+    accessionDate: '2026-03-01',
+    category: 'Staff Dossiers, Service Books & Police Verifications',
+  });
 
   // Test 1: Accession date filtering
   const allRes = await fileRoomService.getFiles();
   assert.equal(allRes.success, true);
   assert.ok(Array.isArray(allRes.data));
-  const totalCount = allRes.data.length;
+  assert.equal(allRes.data.length, 3);
 
   const filteredRes = await fileRoomService.getFiles({
     fromDate: '2026-02-01',
     toDate: '2026-03-31',
   });
   assert.equal(filteredRes.success, true);
+  assert.equal(filteredRes.data.length, 2);
   for (const file of filteredRes.data) {
     if (file.accessionDate) {
       assert.ok(file.accessionDate >= '2026-02-01');
@@ -29,6 +55,7 @@ test('File Room M1 - Date Range & Exclusion Filtering', async () => {
   // Test 2: Student & Staff record exclusion
   const excludedRes = await fileRoomService.getFiles({ excludeStudentStaff: true });
   assert.equal(excludedRes.success, true);
+  assert.equal(excludedRes.data.length, 2);
   for (const file of excludedRes.data) {
     assert.notEqual(file.category, 'Student Academic & Cumulative Records');
     assert.notEqual(file.category, 'Student Transfer Certificates (TC) & Clearance Stubs');
@@ -37,13 +64,12 @@ test('File Room M1 - Date Range & Exclusion Filtering', async () => {
 });
 
 test('File Room M1 - File Renaming with Audit Logging', async () => {
-  mockAdapter.resetDatabase();
+  resetDatabase();
 
-  const filesRes = await fileRoomService.getFiles();
-  const fileToRename = filesRes.data[0];
-  assert.ok(fileToRename, 'Must have at least one file');
+  const regRes = await registerTestFile();
+  const fileToRename = regRes.data;
+  assert.ok(fileToRename, 'Must have a registered file');
 
-  const oldName = fileToRename.fileName;
   const newName = 'Audited Legal Land Deed Master Dossier (Updated)';
 
   // Validation: short name fails
@@ -69,17 +95,13 @@ test('File Room M1 - File Renaming with Audit Logging', async () => {
 });
 
 test('File Room M1 - Returnable vs Non-Returnable Checkout with Acknowledgement Upload', async () => {
-  mockAdapter.resetDatabase();
+  resetDatabase();
 
   // Register a new test file for checkout
-  const regRes = await fileRoomService.registerFile({
+  const regRes = await registerTestFile({
     fileRefNo: 'TEST/LEGAL/2026/RET-01',
     fileName: 'Original Encumbrance Certificate',
-    category: 'Legal, Land Deeds, Lease & Trust Documents',
-    confidentiality: CONFIDENTIALITY_TIERS.CONFIDENTIAL,
-    ownerDepartment: 'Administration',
     isReturnable: 'Returnable',
-    storageCoordinates: { rackNumber: 'RACK-T', shelfNumber: 'SHELF-1', boxNumber: 'BOX-1' },
   });
   assert.equal(regRes.success, true);
   const testFileId = regRes.data.id;
@@ -116,7 +138,7 @@ test('File Room M1 - Returnable vs Non-Returnable Checkout with Acknowledgement 
 });
 
 test('File Room M1 - Multi-Stage Access Request Requisition Workflow', async () => {
-  mockAdapter.resetDatabase();
+  resetDatabase();
 
   // Create access request
   const reqRes = await fileRoomService.createAccessRequest({
@@ -152,10 +174,10 @@ test('File Room M1 - Multi-Stage Access Request Requisition Workflow', async () 
 });
 
 test('File Room M1 - Archival Disposal Workflow & Certificate Generation', async () => {
-  mockAdapter.resetDatabase();
+  resetDatabase();
 
   // Register a file for disposal
-  const regRes = await fileRoomService.registerFile({
+  const regRes = await registerTestFile({
     fileRefNo: 'DISP/OBSOLETE/2015/01',
     fileName: 'Outdated Transport Bus Fuel Slips (2015)',
     category: 'Financial Audit Registers, Ledgers & Vouchers',

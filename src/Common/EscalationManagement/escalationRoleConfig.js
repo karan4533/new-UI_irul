@@ -209,6 +209,13 @@ export const ESCALATION_ROLE_CONFIG = {
         escalatesToRoleKey: 'jointDirector',
         hierarchyLabel: 'CCTV In-charge → Joint Director',
     },
+    hostelWarden: {
+        roleLabel: 'Hostel Warden',
+        routeBase: '/hostel-warden/escalation-management',
+        escalatesTo: 'Principal',
+        escalatesToRoleKey: 'principal',
+        hierarchyLabel: 'Hostel Warden → Principal',
+    },
 }
 
 const normalizeKey = (key) => {
@@ -243,6 +250,7 @@ const normalizeKey = (key) => {
     if (clean === 'pro') return 'pro'
     if (clean === 'fileroom') return 'fileroom'
     if (clean === 'cctv') return 'cctv'
+    if (clean === 'hostelwarden') return 'hostelWarden'
     return key
 }
 

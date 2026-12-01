@@ -92,6 +92,69 @@ def stationery_receive_goods_route(
     return stationery_svc.receive_goods(db, user, procurement_id, body)
 
 
+@router.post("/cctv-footage-requests/{request_id}/approve-tier")
+def cctv_footage_approve_tier_route(
+    request_id: str,
+    body: dict[str, Any] = Body(...),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permission("ops.write")),
+) -> dict:
+    """Record a Dept Head / Joint Director / Managing Director decision (sequential, server-enforced)."""
+    return svc.decide_footage_tier(db, user, request_id, body)
+
+
+@router.post("/cctv-footage-requests/{request_id}/deliver")
+def cctv_footage_deliver_route(
+    request_id: str,
+    body: dict[str, Any] | None = Body(default=None),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permission("ops.write")),
+) -> dict:
+    """Camera Room prepares the watermarked clip once the requisition is fully approved."""
+    return svc.deliver_footage_clip(db, user, request_id, body or {})
+
+
+@router.post("/cctv-footage-requests/{request_id}/access-log")
+def cctv_footage_access_log_route(
+    request_id: str,
+    body: dict[str, Any] | None = Body(default=None),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permission("ops.write")),
+) -> dict:
+    """Audit entry for a clip VIEW / DOWNLOAD, stamped with the signed-in user."""
+    return svc.log_footage_access(db, user, request_id, body or {})
+
+
+@router.post("/cctv-footage-requests/{request_id}/extend-lock")
+def cctv_footage_extend_lock_route(
+    request_id: str,
+    body: dict[str, Any] | None = Body(default=None),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permission("ops.write")),
+) -> dict:
+    """Extend the retention lock on a delivered incident clip."""
+    return svc.extend_footage_lock(db, user, request_id, body or {})
+
+
+@router.get("/pro-challans/finance-register")
+def pro_challan_finance_register_route(
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permission("finance.read")),
+) -> list[dict]:
+    return svc.list_challans_for_finance(db, user)
+
+
+@router.post("/pro-challans/{challan_id}/verify")
+def pro_challan_verify_route(
+    challan_id: str,
+    body: dict[str, Any] | None = Body(default=None),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permission("finance.approve")),
+) -> dict:
+    """Finance reconciles a PRO treasury challan against its accounts-payable voucher."""
+    return svc.verify_challan(db, user, challan_id, body or {})
+
+
 @router.get("/{collection}")
 def list_route(
     collection: str,

@@ -765,6 +765,24 @@ export const hostelWardenSidebarLinks = [
         to: "/hostel-warden/leave-request/my-requests",
         icon: CalendarCheck,
     },
+    {
+        id: 5,
+        title: "Communication",
+        to: "/hostel-warden/communication/inbox",
+        icon: MessageCircle,
+    },
+    {
+        id: 6,
+        title: "Academic Calendar",
+        to: "/hostel-warden/academic-calendar",
+        icon: CalendarDays,
+    },
+    {
+        id: 7,
+        title: "Escalations",
+        to: "/hostel-warden/escalation-management",
+        icon: ShieldAlert,
+    },
 ];
 
 export const librarianSidebarLinks = [

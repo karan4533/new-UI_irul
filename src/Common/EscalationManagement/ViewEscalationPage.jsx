@@ -160,12 +160,13 @@ const ViewEscalationPage = ({ roleKey }) => {
                 <button type='button' onClick={() => navigate(roleConfig.routeBase)} className='inline-flex min-h-10 items-center gap-2 rounded-lg border border-[var(--erp-line-strong)] bg-white px-3 text-sm font-semibold text-[var(--erp-ink)]'>
                     <ArrowLeft aria-hidden='true' size={17} /> Back to escalations
                 </button>
-                <FeedbackState kind='permission' title='Escalation unavailable' description={loadError || 'This escalation does not exist or is outside your role and user scope.'} />
+                <FeedbackState kind='permission' title='Escalation unavailable' description={liveError || 'This escalation does not exist or is outside your role and user scope.'} />
             </section>
         )
     }
 
     const owner = formatEscalatedToDisplay(escalation)
+    const resolveByDate = getResolveByDate(escalation)
     const workflowState = getWorkflowState(escalation.status, { dueAt: resolveByDate })
     const timelineEvents = buildWorkflowEvents({
         status: escalation.status,

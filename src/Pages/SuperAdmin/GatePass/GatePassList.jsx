@@ -4,7 +4,7 @@ import DatePicker from 'react-datepicker'
 import 'react-datepicker/dist/react-datepicker.css'
 import { Calendar, ChevronLeft, ChevronRight, Download, EllipsisIcon } from 'lucide-react'
 import Dropdown from '../../../Common/CommonComponents/Dropdown'
-import ExportModal from '../../../Common/CommonComponents/ExportModal'
+import SuperAdminExportModal from '../utils/SuperAdminExportModal'
 import { isLiveApiEnabled } from '../../../services/api/tokenStore'
 import { listFrontOfficeCollection } from '../../../services/api/frontOfficeApiService'
 import {
