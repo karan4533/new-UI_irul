@@ -6,6 +6,7 @@
  *   Otherwise an unloaded (empty) list could replace every server row.
  */
 
+import { toast } from 'react-toastify'
 import { canUseAcademicsApi } from './academicsApiService.js'
 import {
   getAcademicsLiveStatus,
@@ -25,5 +26,9 @@ export function writeLiveRecords(collection, rows) {
   if (getAcademicsLiveStatus(collection).status !== 'ready') {
     throw new Error('The list has not loaded from the server yet. Reload the page and try again.')
   }
-  return writeAcademicsCollection(collection, rows)
+  // Callers do not await saves; a failed save is rolled back by the collection store and reported here.
+  return writeAcademicsCollection(collection, rows).then((res) => {
+    if (!res.success) toast.error(res.error || 'Could not save changes. The list was restored.')
+    return res
+  })
 }

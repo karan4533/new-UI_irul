@@ -47,9 +47,7 @@ COLLECTIONS: dict[str, str] = {
     "student-transfers": "STF",
     "syllabus": "SYL",
     "exam-hall-duty": "EHD",
-    "coordinator-notifications": "CNT",
     "parents-list": "PLS",
-    "result-summaries": "RSM",
 }
 
 _FULL_WRITERS = {"principal", "admin", "superadmin", "managing_director", "director"}
@@ -79,12 +77,9 @@ _STAFF_ONLY_COLLECTIONS = {
     "student-transfers",
     "exam-hall-duty",
     "parents-list",
-    "result-summaries",
 }
 # Teacher/coordinator content: question banks, transfers requested by staff, and the syllabus tracker.
 _STAFF_CONTENT_COLLECTIONS = {"question-banks", "student-transfers", "syllabus"}
-# Coordinator-owned lists: notices and result summaries. Principal/admin also write these.
-_COORDINATOR_OWNED_COLLECTIONS = {"coordinator-notifications", "result-summaries"}
 # Every staff form for these saves exactly one className and one section (both required, no "All").
 _CLASS_CONTENT_COLLECTIONS = {
     "home-fun",
@@ -144,8 +139,6 @@ def _can_write(db: Session, actor: User, collection: str) -> bool:
         return code in _EXTRA_WRITERS
     if collection in _STAFF_CONTENT_COLLECTIONS:
         return code in _CHANGE_WRITERS
-    if collection in _COORDINATOR_OWNED_COLLECTIONS:
-        return code in _FULL_WRITERS | {"coordinator"}
     return code in _FULL_WRITERS
 
 

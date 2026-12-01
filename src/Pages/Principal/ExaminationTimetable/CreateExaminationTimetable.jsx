@@ -1,5 +1,5 @@
-import React, { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import React, { useEffect, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import DatePicker from 'react-datepicker'
 import 'react-datepicker/dist/react-datepicker.css'
 import { Calendar } from 'lucide-react'
@@ -12,12 +12,14 @@ import {
     SECTIONS,
     TEACHERS,
     addExamTimetable,
+    createTimelineRow,
     defaultExamTimetableForm,
     generateExamId,
+    getExamTimetableById,
     hydrateExamTimetablesFromApi,
 } from './examinationTimetableData'
 import { isLiveApiEnabled } from '../../../services/api/tokenStore'
-import { createExam, submitExam } from '../../../services/api/examsApiService'
+import { createExam, submitExam, updateExam } from '../../../services/api/examsApiService'
 import { useLiveCatalogLists } from '../../../Common/RBAC/useLiveCatalogLists'
 
 const inputClass =
@@ -26,14 +28,57 @@ const inputClass =
 const selectClass =
     'text-sm font-normal text-[#1E1E1E] border border-[#D9D9D9] rounded-md px-2 py-3 w-full bg-white'
 
+// "YYYY-MM-DD" from the server, or the "DD-MM-YYYY" display string kept by the demo store.
+const parseDateValue = (iso, display) => {
+    if (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso)) return new Date(`${iso}T00:00:00`)
+    const match = /^(\d{2})-(\d{2})-(\d{4})$/.exec(display || '')
+    return match ? new Date(Number(match[3]), Number(match[2]) - 1, Number(match[1])) : null
+}
+
+const formFromRecord = (record) => ({
+    examId: record.id,
+    examName: record.examName || '',
+    className: record.className || '',
+    section: record.section || '',
+    teacherName: record.teacherName || '',
+    status: 'Published',
+    startDate: parseDateValue(record.startDateIso, record.startDate),
+    endDate: parseDateValue(record.endDateIso, record.endDate),
+    timelines: record.timelines?.length
+        ? record.timelines.map((row) => ({ ...createTimelineRow(), ...row }))
+        : [createTimelineRow()],
+})
+
 const CreateExaminationTimetable = () => {
     const { classes: catalogClasses, sections: catalogSections } = useLiveCatalogLists({ classes: GRADES, sections: SECTIONS })
     const navigate = useNavigate()
+    const [searchParams] = useSearchParams()
+    // ?edit=<examId> opens this screen prefilled for an existing timetable.
+    const editId = searchParams.get('edit') || ''
     const [form, setForm] = useState(() => ({
         ...defaultExamTimetableForm(),
         examId: generateExamId(),
     }))
     const [errors, setErrors] = useState([])
+
+    useEffect(() => {
+        if (!editId) return undefined
+        let cancelled = false
+        ;(async () => {
+            if (isLiveApiEnabled()) await hydrateExamTimetablesFromApi()
+            if (cancelled) return
+            const record = getExamTimetableById(editId)
+            if (!record) {
+                toast.error('That examination timetable could not be found.')
+                navigate(ROUTE_BASE)
+                return
+            }
+            setForm(formFromRecord(record))
+        })()
+        return () => {
+            cancelled = true
+        }
+    }, [editId, navigate])
 
     const updateField = (key, value) => {
         setForm((current) => ({ ...current, [key]: value }))
@@ -68,6 +113,33 @@ const CreateExaminationTimetable = () => {
             ? 'Examination timetable submitted for Director approval.'
             : 'Examination timetable saved as draft.'
         try {
+            if (editId) {
+                const editPayload = {
+                    examName: form.examName,
+                    className: form.className,
+                    section: form.section,
+                    teacherName: form.teacherName,
+                    startDateIso: toIsoDate(form.startDate) || toIsoDate(new Date()),
+                    endDateIso: toIsoDate(form.endDate) || toIsoDate(form.startDate) || toIsoDate(new Date()),
+                    examType: 'MIDTERM',
+                    timelines: form.timelines,
+                }
+                if (isLiveApiEnabled()) {
+                    const updated = await updateExam(editId, editPayload)
+                    if (!updated.success) {
+                        toast.error(updated.error || 'Failed to update the examination timetable.')
+                        return
+                    }
+                    await hydrateExamTimetablesFromApi()
+                    toast.success('Examination timetable updated and resubmitted for Director approval.')
+                    navigate(ROUTE_BASE)
+                    return
+                }
+                addExamTimetable({ ...form, id: editId, examId: editId, approvalId: null, status: form.status || 'Published' })
+                toast.success('Examination timetable updated.')
+                navigate(ROUTE_BASE)
+                return
+            }
             if (isLiveApiEnabled()) {
                 // Live: the backend is the source of truth. Create (draft or submitted), then reload the list.
                 const created = await createExam({
@@ -123,7 +195,7 @@ const CreateExaminationTimetable = () => {
         <section>
             <div className='bg-white rounded-2xl shadow-md p-4 space-y-8'>
                 <div>
-                    <h2 className='text-xl font-semibold text-black'>Create Examination Timetable</h2>
+                    <h2 className='text-xl font-semibold text-black'>{editId ? 'Edit' : 'Create'} Examination Timetable</h2>
                     <p className='text-sm text-[#667085] mt-1'>
                         Enter exam details once, then add multiple exam timelines using Add More.
                     </p>
@@ -186,7 +258,7 @@ const CreateExaminationTimetable = () => {
                         </div>
                         <div className='flex flex-col gap-y-2'>
                             <label htmlFor='status' className='text-base font-medium text-[#1E1E1E]'>Status:</label>
-                            <select id='status' value={form.status} onChange={(e) => updateField('status', e.target.value)} className={selectClass}>
+                            <select id='status' value={form.status} disabled={Boolean(editId)} onChange={(e) => updateField('status', e.target.value)} className={selectClass}>
                                 {EXAM_STATUSES.map((status) => (
                                     <option key={status} value={status}>{status}</option>
                                 ))}

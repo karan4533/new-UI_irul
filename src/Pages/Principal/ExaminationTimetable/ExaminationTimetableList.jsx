@@ -1,9 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import DatePicker from 'react-datepicker'
 import 'react-datepicker/dist/react-datepicker.css'
 import { Calendar, ChevronLeft, ChevronRight, Download, Eye, Plus, EllipsisIcon } from 'lucide-react'
-import EditRequestModal from '../../../Common/CommonComponents/EditRequestModal'
 import DeleteRequestModal from '../../../Common/CommonComponents/DeleteRequestModal'
 import ExportModal from '../../../Common/CommonComponents/ExportModal'
 import TimeTableModal from './Components/TimeTableModal'
@@ -26,13 +25,13 @@ const ExaminationTimetableList = () => {
     const { role } = useAuth()
     const canDelete = canRoleDelete(role)
     const location = useLocation()
+    const navigate = useNavigate()
     const live = isLiveApiEnabled()
     const [records, setRecords] = useState(() => (live ? [] : getExamTimetables()))
     const [listSource, setListSource] = useState(live ? 'syncing' : 'local')
     const [listError, setListError] = useState('')
     const [fromDate, setFromDate] = useState(new Date())
     const [toDate, setToDate] = useState(new Date())
-    const [editRequestModal, setEditRequestModal] = useState(false)
     const [deleteRequestModal, setDeleteRequestModal] = useState(false)
     const [exportModal, setExportModal] = useState(false)
     const [selectedRecord, setSelectedRecord] = useState(null)
@@ -248,7 +247,13 @@ const ExaminationTimetableList = () => {
                                                 <button type='button' className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'>
                                                     View
                                                 </button>
-                                                <button type='button' onClick={() => setEditRequestModal(true)} className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'>
+                                                <button
+                                                    type='button'
+                                                    disabled={record.status === 'Draft'}
+                                                    title={record.status === 'Draft' ? 'Submit this draft before editing it' : undefined}
+                                                    onClick={() => navigate(`${CREATE_ROUTE}?edit=${encodeURIComponent(record.id)}`)}
+                                                    className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-inherit'
+                                                >
                                                     Edit
                                                 </button>
                                                 {canDelete && (
@@ -281,7 +286,6 @@ const ExaminationTimetableList = () => {
                 </div>
             </div>
 
-            <EditRequestModal editRequestModal={editRequestModal} setEditRequestModal={setEditRequestModal} />
             {canDelete && <DeleteRequestModal deleteRequestModal={deleteRequestModal} setDeleteRequestModal={setDeleteRequestModal} />}
             <ExportModal exportModal={exportModal} setExportModal={setExportModal} />
             <TimeTableModal

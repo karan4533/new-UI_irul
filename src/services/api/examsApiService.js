@@ -104,11 +104,10 @@ function timelinesForBody(timelines) {
         }))
 }
 
-export async function createExam(payload, options = {}) {
-    const blocked = requireLive()
-    if (blocked) return blocked
+/** Shared request body for create (POST) and update (PUT) of an exam timetable. */
+function examBody(payload) {
     // Class and section are separate on the server ("Grade 9" + "A"); a combined label is rejected.
-    const body = {
+    return {
         name: payload.name || payload.examName,
         examType: payload.examType || 'MIDTERM',
         className: payload.className || payload.classSection,
@@ -119,9 +118,25 @@ export async function createExam(payload, options = {}) {
         academicYear: payload.academicYear || null,
         timelines: timelinesForBody(payload.timelines),
     }
+}
+
+export async function createExam(payload, options = {}) {
+    const blocked = requireLive()
+    if (blocked) return blocked
+    const body = examBody(payload)
     const res = await apiClient.post('/api/v1/exams', body, { skipMock: true, ...options })
     if (!res.success) return { ...res, data: null }
     return { ...res, data: mapExamToUi(res.data || {}) }
+}
+
+/** Edit an existing timetable. The server reopens Principal/Director approval on every save. */
+export async function updateExam(examId, payload, options = {}) {
+    const blocked = requireLive()
+    if (blocked) return blocked
+    if (!examId) return { success: false, error: 'Exam id is required.', data: null }
+    const res = await apiClient.put(`/api/v1/exams/${examId}`, examBody(payload), { skipMock: true, ...options })
+    if (!res.success) return res
+    return { ...res, data: mapExamToUi(res.data) }
 }
 
 export async function submitExam(examId, options = {}) {
@@ -225,4 +240,21 @@ export async function getStudentResults(studentId, options = {}) {
     )
     if (!res.success) return { ...res, data: null }
     return { ...res, data: mapStudentResultsToUi(res.data || {}) }
+}
+
+/** Published marks for one exam (rows per student with per-subject marks). */
+export async function getExamResults(examId, options = {}) {
+    const blocked = requireLive()
+    if (blocked) return blocked
+    if (!examId) return { success: false, error: 'Exam id is required.', data: null }
+    return apiClient.get(`/api/v1/exams/${examId}/results`, { skipMock: true, ...options })
+}
+
+/** Marks batches for one exam (subject, section and max marks per batch). */
+export async function listMarksBatches(examId, options = {}) {
+    const blocked = requireLive()
+    if (blocked) return { ...blocked, data: [] }
+    const res = await apiClient.get('/api/v1/marks-batches', { params: { examId }, skipMock: true, ...options })
+    if (!res.success) return { ...res, data: [] }
+    return { ...res, data: Array.isArray(res.data) ? res.data : [] }
 }
