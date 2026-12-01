@@ -16,6 +16,36 @@ def client():
         yield test_client
 
 
+@pytest.fixture()
+def demo_client(tmp_path, monkeypatch):
+    """Demo Razorpay: a local order is created and the payment must still carry a valid signature.
+
+    The default test client forces stub integrations, where intent creation correctly refuses
+    with NOT_CONFIGURED (no fake paid). The gateway tests opt into demo mode explicitly.
+    """
+    from app.core import config
+
+    monkeypatch.setenv("INTEGRATIONS_MODE", "demo")
+    monkeypatch.setenv("UPLOAD_DIR", str(tmp_path))
+    monkeypatch.setattr(config.settings, "upload_dir", str(tmp_path))
+    monkeypatch.setattr(config.settings, "integrations_mode", "demo")
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+def _gateway_confirm_payload(intent: dict, payment_id: str = "pay_demo_finance_1") -> dict:
+    """What the checkout handler sends back: order id, payment id and the HMAC over them."""
+    from app.services.integrations import payments
+
+    order_id = intent["providerOrderId"]
+    return {
+        "reference": intent["reference"],
+        "razorpay_order_id": order_id,
+        "razorpay_payment_id": payment_id,
+        "razorpay_signature": payments.demo_payment_signature(order_id=order_id, payment_id=payment_id),
+    }
+
+
 def _login(client: TestClient, email="accounthead@qmis.edu", password="accounts123") -> dict:
     response = client.post("/api/v1/auth/login", json={"email": email, "password": password})
     assert response.status_code == 200, response.text
@@ -165,7 +195,8 @@ def test_collect_payment_includes_late_fee_in_balance(client):
     assert sent.json()["receipt"]["communication"]["whatsappStatus"] == "queued_stub"
 
 
-def test_gateway_intent_and_approval(client):
+def test_gateway_intent_and_approval(demo_client):
+    client = demo_client
     headers = _login(client)
     _seed_state(client, headers)
     intent = client.post(
@@ -174,19 +205,20 @@ def test_gateway_intent_and_approval(client):
         json={"studentId": "STU-1", "amount": 500, "installmentIds": ["INST-1"]},
     )
     assert intent.status_code == 200, intent.text
-    assert intent.json()["intent"]["gateway"] == "stub"
-    reference = intent.json()["intent"]["reference"]
+    assert intent.json()["intent"]["gateway"] == "razorpay"
+    assert intent.json()["intent"]["providerOrderId"].startswith("order_demo_")
+    payload = _gateway_confirm_payload(intent.json()["intent"])
     confirmed = client.post(
         "/api/v1/finance/actions/gateway-confirm",
         headers=headers,
-        json={"reference": reference},
+        json=payload,
     )
     assert confirmed.status_code == 200, confirmed.text
     assert confirmed.json()["intent"]["status"] == "PAID"
     again = client.post(
         "/api/v1/finance/actions/gateway-confirm",
         headers=headers,
-        json={"reference": reference},
+        json=payload,
     )
     assert again.status_code == 200
     assert again.json().get("skipped") is True
@@ -207,13 +239,14 @@ def _installment(data: dict, installment_id: str) -> dict:
     return next(row for row in data["installments"] if row["id"] == installment_id)
 
 
-def test_verified_gateway_payment_settles_the_instalments_once(client):
+def test_verified_gateway_payment_settles_the_instalments_once(demo_client):
+    client = demo_client
     headers = _login(client)
     _seed_state(client, headers)
     intent = client.post("/api/v1/finance/actions/gateway-intent", headers=headers,
                          json={"studentId": "STU-1", "amount": 400, "installmentIds": ["INST-1"]}).json()["intent"]
-    confirmed = client.post("/api/v1/finance/actions/gateway-confirm", headers=headers,
-                            json={"reference": intent["reference"]})
+    payload = _gateway_confirm_payload(intent)
+    confirmed = client.post("/api/v1/finance/actions/gateway-confirm", headers=headers, json=payload)
     assert confirmed.status_code == 200, confirmed.text
     receipt = confirmed.json()["receipt"]
     assert receipt["amountPaid"] == 400 and receipt["paymentMode"] == "PAYMENT_GATEWAY"
@@ -226,14 +259,15 @@ def test_verified_gateway_payment_settles_the_instalments_once(client):
     assert any(t["paymentMode"] == "PAYMENT_GATEWAY" for t in data["transactions"])
     assert data.get("bankBookEntries"), "gateway receipts post to the bank book"
 
-    again = client.post("/api/v1/finance/actions/gateway-confirm", headers=headers, json={"reference": intent["reference"]})
+    again = client.post("/api/v1/finance/actions/gateway-confirm", headers=headers, json=payload)
     assert again.json().get("skipped") is True
     data = _state(client, headers)
     assert _installment(data, "INST-1")["paidAmount"] == 400
     assert len([r for r in data["receipts"] if r["receiptNo"] == receipt["receiptNo"]]) == 1
 
 
-def test_gateway_payment_for_an_already_settled_instalment_is_flagged_not_lost(client):
+def test_gateway_payment_for_an_already_settled_instalment_is_flagged_not_lost(demo_client):
+    client = demo_client
     headers = _login(client)
     _seed_state(client, headers)
     intent = client.post("/api/v1/finance/actions/gateway-intent", headers=headers,
@@ -241,7 +275,8 @@ def test_gateway_payment_for_an_already_settled_instalment_is_flagged_not_lost(c
     desk = client.post("/api/v1/finance/actions/collect-payment", headers=headers, json={
         "studentId": "STU-1", "paymentMode": "CASH", "allocations": [{"installmentId": "INST-1", "amount": 1000}]})
     assert desk.status_code == 200, desk.text
-    confirmed = client.post("/api/v1/finance/actions/gateway-confirm", headers=headers, json={"reference": intent["reference"]})
+    confirmed = client.post("/api/v1/finance/actions/gateway-confirm", headers=headers,
+                            json=_gateway_confirm_payload(intent))
     assert confirmed.status_code == 200 and confirmed.json()["receipt"] is None
     data = _state(client, headers)
     assert _installment(data, "INST-1")["paidAmount"] == 1000

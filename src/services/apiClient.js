@@ -12,6 +12,16 @@ export { getAccessToken }
 
 export const isApiAuthEnabled = () => isLiveApiEnabled()
 
+/**
+ * Offline demo sign-in (no backend). Development builds, or an explicit opt-in, only.
+ * Production builds never accept offline sign-in unless VITE_ENABLE_DEMO_LOGINS=true is set.
+ */
+export const isDemoLoginEnabled = () =>
+    Boolean(import.meta.env.DEV) || import.meta.env.VITE_ENABLE_DEMO_LOGINS === 'true'
+
+/** Password for offline demo accounts that have no password of their own (demo logins only). */
+export const DEMO_DEV_PASSWORD = 'School@123'
+
 export class ApiError extends Error {
     constructor(message, status = 0) {
         super(message)

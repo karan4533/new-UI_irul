@@ -1,10 +1,6 @@
 """Static guards that the frontend authenticates as the actual signed-in user.
 
 These read the React sources (there is no JS test runner in the project).
-
-Known security gaps on this branch are recorded as strict xfails: they document real exposures
-in client code (seed passwords and demo quick-login reachable outside development). Strict xfail
-means the test fails as soon as the gap is closed, so the marker must then be removed.
 """
 
 import re
@@ -15,15 +11,6 @@ import pytest
 from app.core.config import settings
 
 SRC = Path(__file__).resolve().parents[2] / "src"
-
-KNOWN_GAP_DEMO_PASSWORDS = pytest.mark.xfail(
-    strict=True,
-    reason="Seed passwords ship in the frontend bundle (authService.js, SignIn.jsx 'School@123'). Needs a client/security decision.",
-)
-KNOWN_GAP_DEMO_DEV_ONLY = pytest.mark.xfail(
-    strict=True,
-    reason="Demo login switch is not gated by import.meta.env.DEV on this branch.",
-)
 
 
 def _source_files():
@@ -40,7 +27,6 @@ def test_sources_exist():
     assert len(_source_files()) > 100
 
 
-@KNOWN_GAP_DEMO_PASSWORDS
 def test_no_seeded_api_passwords_in_frontend_source():
     """Seed passwords may appear only on SignIn as click-to-fill helpers (DEV demo UX)."""
     seeded = {
@@ -82,7 +68,6 @@ def test_backend_login_is_only_called_from_the_auth_context():
     assert "loginWithBackend(identifier, password, rememberMe)" in _read("context/AuthContext.jsx")
 
 
-@KNOWN_GAP_DEMO_DEV_ONLY
 def test_demo_login_switch_is_development_only():
     text = _read("services/apiClient.js")
     assert re.search(r"import\.meta\.env\.DEV", text)
@@ -109,18 +94,17 @@ def test_stored_session_role_is_verified_against_the_server():
     assert "/auth/me" in _read("services/api/authService.js")
 
 
-def test_sign_in_quick_login_fills_the_password_from_the_directory_only_in_local_mode():
-    """Quick-login chips take their password from the demo directory; live mode uses the account's own."""
+def test_sign_in_quick_login_only_fills_the_email_and_never_signs_in():
+    """Quick-login chips fill the form; they never submit it. Live accounts get no pre-filled password."""
     text = _read("Pages/Authentication/SignIn.jsx")
     assert "const [password, setPassword] = useState('')" in text
-    assert "const fillPassword = liveBackend ? (user.password || '') : 'School@123'" in text
-    assert "setPassword(fillPassword)" in text
+    assert "setPassword(!liveBackend && demoLoginsOn ? DEMO_DEV_PASSWORD : '')" in text
+    assert "login(user.email" not in text
+    assert "handleDirectSignIn" not in text
+    assert "1-Click" not in text
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Demo quick-login chip submits the login itself (login(user.email, fillPassword, true)).",
-)
-def test_sign_in_quick_login_only_fills_the_form():
-    text = _read("Pages/Authentication/SignIn.jsx")
-    assert "login(user.email, fillPassword, true)" not in text
+def test_seed_directory_carries_no_passwords():
+    text = _read("services/api/authService.js")
+    block = text[text.index("export const BACKEND_SEED_DIRECTORY") : text.index("])", text.index("export const BACKEND_SEED_DIRECTORY"))]
+    assert "password" not in block

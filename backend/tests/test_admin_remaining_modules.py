@@ -58,7 +58,17 @@ def _user_id(email):
 # --- calendar ------------------------------------------------------------------------------------
 
 
+def _seed_school_calendar() -> None:
+    """Live campuses do not auto-seed holidays on list; the year is loaded explicitly (see calendar.ensure_defaults)."""
+    from app.services import calendar as calendar_svc
+
+    with SessionLocal() as db:
+        campus_id = db.scalar(select(User.campus_id).where(User.email == ADMIN[0]))
+        calendar_svc.ensure_defaults(db, campus_id)
+
+
 def test_calendar_lists_the_seeded_year_and_a_teacher_can_read_it(client):
+    _seed_school_calendar()
     admin = _login(client, ADMIN)
     items = client.get("/api/v1/calendar", headers=admin).json()
     codes = {row["id"] for row in items}

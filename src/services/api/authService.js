@@ -9,16 +9,16 @@ import { ROLE_HOME_PATHS, ROLES } from '../../constants/roles.js'
 
 /** Known local-dev seed accounts from backend/.env.example (development only). */
 export const BACKEND_SEED_DIRECTORY = Object.freeze([
-  { email: 'admin@qmis.edu', password: 'admin123', role: ROLES.ADMIN, roleLabel: 'Admin', name: 'Admin (seed)' },
-  { email: 'superadmin@qmis.edu', password: 'superadmin123', role: ROLES.SUPER_ADMIN, roleLabel: 'Super Admin', name: 'Super Admin (seed)' },
-  { email: 'hr@qmis.edu', password: 'hr12345', role: ROLES.HR, roleLabel: 'HR', name: 'HR (seed)' },
-  { email: 'accounthead@qmis.edu', password: 'accounts123', role: ROLES.ACCOUNT_HEAD, roleLabel: 'Account Head', name: 'Account Head (seed)' },
-  { email: 'finance.assistant@qmis.edu', password: 'finance123', role: ROLES.ACCOUNT_HEAD, roleLabel: 'Finance Assistant', name: 'Finance Assistant (seed)' },
-  { email: 'teacher@qmis.edu', password: 'teacher123', role: ROLES.TEACHER, roleLabel: 'Teacher', name: 'Teacher (seed)' },
-  { email: 'coordinator@qmis.edu', password: 'coord123', role: ROLES.COORDINATOR, roleLabel: 'Coordinator', name: 'Coordinator (seed)' },
-  { email: 'principal@qmis.edu', password: 'principal123', role: ROLES.PRINCIPAL, roleLabel: 'Principal', name: 'Principal (seed)' },
-  { email: 'prm@qmis.edu', password: 'prm12345', role: ROLES.PRM, roleLabel: 'PRM / Front Office', name: 'PRM (seed)' },
-  { email: 'director@qmis.edu', password: 'director123', role: ROLES.DIRECTOR, roleLabel: 'Director', name: 'Director (seed)' },
+  { email: 'admin@qmis.edu', role: ROLES.ADMIN, roleLabel: 'Admin', name: 'Admin (seed)' },
+  { email: 'superadmin@qmis.edu', role: ROLES.SUPER_ADMIN, roleLabel: 'Super Admin', name: 'Super Admin (seed)' },
+  { email: 'hr@qmis.edu', role: ROLES.HR, roleLabel: 'HR', name: 'HR (seed)' },
+  { email: 'accounthead@qmis.edu', role: ROLES.ACCOUNT_HEAD, roleLabel: 'Account Head', name: 'Account Head (seed)' },
+  { email: 'finance.assistant@qmis.edu', role: ROLES.ACCOUNT_HEAD, roleLabel: 'Finance Assistant', name: 'Finance Assistant (seed)' },
+  { email: 'teacher@qmis.edu', role: ROLES.TEACHER, roleLabel: 'Teacher', name: 'Teacher (seed)' },
+  { email: 'coordinator@qmis.edu', role: ROLES.COORDINATOR, roleLabel: 'Coordinator', name: 'Coordinator (seed)' },
+  { email: 'principal@qmis.edu', role: ROLES.PRINCIPAL, roleLabel: 'Principal', name: 'Principal (seed)' },
+  { email: 'prm@qmis.edu', role: ROLES.PRM, roleLabel: 'PRM / Front Office', name: 'PRM (seed)' },
+  { email: 'director@qmis.edu', role: ROLES.DIRECTOR, roleLabel: 'Director', name: 'Director (seed)' },
 ])
 
 const KNOWN_FRONTEND_ROLES = new Set(Object.values(ROLES))

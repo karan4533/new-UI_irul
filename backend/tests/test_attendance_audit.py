@@ -106,9 +106,11 @@ def test_create_logs_initial_values(w):
     assert e["action"] == "ATTENDANCE_CREATED" and e["entity_id"] == created["id"]
     assert e["actor_id"] == w["uid"]["teacher@qmis.edu"] and e["created_at"] is not None
     assert e["previous"] is None
-    assert e["new"] == {"status": "Present", "inOutStatus": None, "className": "Grade 6", "section": "A",
+    assert e["new"] == {"status": "Present", "session": "FN", "inOutStatus": None,
+                        "checkInTime": None, "checkOutTime": None,
+                        "className": "Grade 6", "section": "A",
                         "markedBy": w["uid"]["teacher@qmis.edu"]}
-    assert e["changed"] == ["className", "inOutStatus", "markedBy", "section", "status"]
+    assert e["changed"] == ["checkInTime", "checkOutTime", "className", "inOutStatus", "markedBy", "section", "session", "status"]
     assert e["accessBasis"] == "assignment"
     assert "Xavier" not in json.dumps(e, default=str)
 
