@@ -14,6 +14,8 @@ import {
 import { useNavigate } from 'react-router-dom'
 import { FAKE_CREDENTIALS, ROLES, useAuth } from '../../../context/AuthContext'
 import { useOptionalParentChild } from '../../../context/ParentChildContext'
+import { useActiveStudent } from '../../../context/ActiveStudentContext'
+import { formatGradeSection, getStudentDisplayId } from '../../../Pages/Student/studentPortalConfig'
 import { getParentByEmail } from '../../../Pages/Parent/parentData'
 import SwitchChild from '../../../Pages/Parent/Components/SwitchChild'
 import { getProfileLabel } from '../../../Pages/Authentication/profileOptions'
@@ -21,9 +23,17 @@ import { ENTERPRISE_EMPLOYEES } from '../../AttendanceAndLeave/attendanceLeaveDa
 
 const UserDropdown = () => {
     const navigate = useNavigate()
-    const { role, logout, name: authName } = useAuth()
+    const {
+        role,
+        logout,
+        name: authName,
+        email: authEmail,
+        employeeId: authEmployeeId,
+        department: authDepartment,
+    } = useAuth()
     const parentChild = useOptionalParentChild()
-    const displayEmail = role ? FAKE_CREDENTIALS[role]?.email : ''
+    const { activeStudent } = useActiveStudent()
+    const displayEmail = authEmail || (role ? FAKE_CREDENTIALS[role]?.email : '')
     const parentAccount = role === ROLES.PARENT ? getParentByEmail(displayEmail) : null
     const roleLabel = getProfileLabel(role)
     const displayName = authName || (parentAccount?.name ?? roleLabel ?? 'User')
@@ -37,8 +47,15 @@ const UserDropdown = () => {
         )
     }, [displayEmail, role])
 
-    const employeeId = employee?.id || (role === ROLES.STUDENT ? 'STU-2026-104' : role === ROLES.PARENT ? 'PAR-2026-088' : 'EMP-2026-042')
-    const departmentName = employee?.department || (role === ROLES.STUDENT ? 'Grade 10 - Section A' : role === ROLES.PARENT ? 'Parent Community' : 'Administration')
+    // A student loaded from the server shows their own admission number and class, never a placeholder
+    // (the staff directory lookup above can otherwise match an unrelated "student" entry by role).
+    const serverStudent = role === ROLES.STUDENT && activeStudent?.placementStatus !== undefined ? activeStudent : null
+    const employeeId = (serverStudent && getStudentDisplayId(serverStudent))
+        || authEmployeeId || employee?.id
+        || (role === ROLES.STUDENT ? 'STU-2026-104' : role === ROLES.PARENT ? 'PAR-2026-088' : 'EMP-2026-042')
+    const departmentName = (serverStudent && formatGradeSection(serverStudent))
+        || authDepartment || employee?.department
+        || (role === ROLES.STUDENT ? 'Grade 10 - Section A' : role === ROLES.PARENT ? 'Parent Community' : 'Administration')
 
     const [open, setOpen] = useState(false)
     const dropdownRef = useRef(null)
@@ -78,7 +95,7 @@ const UserDropdown = () => {
                 </button>
 
                 {open && (
-                    <div className='absolute right-0 mt-2 w-[calc(100vw-2rem)] max-w-xs sm:w-80 rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl divide-y divide-slate-100 z-50 text-xs font-medium'>
+                    <div className='absolute right-0 mt-2 w-72 sm:w-80 rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl divide-y divide-slate-100 z-50 text-xs font-medium'>
                         {/* Header & Essential Profile Summary */}
                         <div className='p-3 bg-gradient-to-b from-slate-50/90 to-white rounded-xl border border-slate-100/80 mb-1 space-y-2.5'>
                             <div className='flex items-start gap-3'>
@@ -142,34 +159,32 @@ const UserDropdown = () => {
                                 <ChevronRight size={14} className='text-slate-300 group-hover:text-blue-600 transition-colors' />
                             </button>
 
-                            {role === ROLES.ACCOUNT_HEAD && (
-                                <button
-                                    className='flex w-full items-center justify-between rounded-xl px-3 py-2 text-slate-700 hover:bg-slate-50 hover:text-blue-600 transition-colors cursor-pointer group'
-                                    onClick={() => {
-                                        navigate('/account-head/settings')
-                                        setOpen(false)
-                                    }}
-                                >
-                                    <div className='flex items-center gap-2.5'>
-                                        <div className='p-1.5 rounded-lg bg-slate-100 text-slate-600 group-hover:bg-slate-200 transition-colors'>
-                                            <Settings size={15} />
-                                        </div>
-                                        <div className='text-left'>
-                                            <p className='font-semibold text-slate-800'>Finance Settings</p>
-                                            <p className='text-[10px] text-slate-400'>Payment, accounts & financial rules</p>
-                                        </div>
+                            <button
+                                className='flex w-full items-center justify-between rounded-xl px-3 py-2 text-slate-700 hover:bg-slate-50 hover:text-blue-600 transition-colors cursor-pointer group'
+                                onClick={() => {
+                                    navigate('/settings')
+                                    setOpen(false)
+                                }}
+                            >
+                                <div className='flex items-center gap-2.5'>
+                                    <div className='p-1.5 rounded-lg bg-slate-100 text-slate-600 group-hover:bg-slate-200 transition-colors'>
+                                        <Settings size={15} />
                                     </div>
-                                    <ChevronRight size={14} className='text-slate-300 group-hover:text-slate-600 transition-colors' />
-                                </button>
-                            )}
+                                    <div className='text-left'>
+                                        <p className='font-semibold text-slate-800'>Settings & Preferences</p>
+                                        <p className='text-[10px] text-slate-400'>Workspace, alerts & security parameters</p>
+                                    </div>
+                                </div>
+                                <ChevronRight size={14} className='text-slate-300 group-hover:text-slate-600 transition-colors' />
+                            </button>
                         </div>
 
                         {/* Sign Out */}
                         <div className='pt-1'>
                             <button
                                 className='flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-red-600 hover:bg-red-50 transition-colors cursor-pointer'
-                                onClick={() => {
-                                    logout()
+                                onClick={async () => {
+                                    await logout()
                                     navigate('/signin')
                                     setOpen(false)
                                 }}

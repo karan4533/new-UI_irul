@@ -137,6 +137,41 @@ export async function listAcademicYears() {
   return (Array.isArray(rows) ? rows : []).map(normalizeYear)
 }
 
+export async function createAcademicYear({ name, startDate = '', endDate = '', isCurrent = false } = {}) {
+  const body = { name: String(name || '').trim(), is_current: Boolean(isCurrent) }
+  if (startDate) body.start_date = startDate
+  if (endDate) body.end_date = endDate
+  const created = await apiSend('POST', '/masters/academic-years', body)
+  await refreshClassCatalog()
+  return normalizeYear(created)
+}
+
+export async function setAcademicYearCurrent(yearId) {
+  const updated = await apiSend('POST', `/masters/academic-years/${encodeURIComponent(yearId)}/set-current`, {})
+  await refreshClassCatalog()
+  return normalizeYear(updated)
+}
+
+const normalizeSubject = (row) => ({
+  id: String(row.id),
+  code: row.code || '',
+  name: row.name || '',
+})
+
+export async function listSubjects() {
+  const rows = await apiGet('/masters/subjects')
+  return (Array.isArray(rows) ? rows : []).map(normalizeSubject)
+}
+
+export async function createSubject({ code, name }) {
+  const saved = await apiSend('POST', '/masters/subjects', {
+    code: String(code || '').trim().toUpperCase(),
+    name: String(name || '').trim(),
+  })
+  await refreshClassCatalog()
+  return normalizeSubject(saved)
+}
+
 export async function loadClassTeacherOptions() {
   const rows = await apiGet('/masters/class-teacher-options')
   return (Array.isArray(rows) ? rows : []).map((row) => ({
