@@ -37,7 +37,7 @@ def test_teacher_shared_reads_succeed(client):
     perms = set(me.json().get("permissions") or [])
     assert "students.read" in perms
     assert "exams.read" in perms
-    assert "exams.write" not in perms
+    assert "exams.write" in perms
     assert "hr.employees.read" not in perms
     assert "hr.write" not in perms
 
@@ -50,11 +50,15 @@ def test_teacher_shared_reads_succeed(client):
     assert client.get("/api/v1/exams", headers=teacher).status_code == 200
     assert client.get("/api/v1/marks-batches?mine=true", headers=teacher).status_code == 200
     assert client.get("/api/v1/admin/users", headers=teacher).status_code == 403
-    assert client.post(
+    # Teachers may draft exams. This campus has no classes yet, so the server
+    # rejects the timetable as invalid rather than as forbidden.
+    drafted = client.post(
         "/api/v1/exams",
         headers=teacher,
-        json={"name": "Blocked", "examType": "MIDTERM", "className": "G1", "startDate": "2026-11-01", "endDate": "2026-11-02"},
-    ).status_code == 403
+        json={"name": "Teacher draft", "examType": "MIDTERM", "className": "Grade 6", "startDate": "2026-12-15", "endDate": "2026-12-16"},
+    )
+    assert drafted.status_code == 400, drafted.text
+    assert drafted.json()["detail"]["code"] == "validation_error"
 
     attendance = client.get("/api/v1/attendance?date=2026-10-15", headers=teacher)
     assert attendance.status_code == 200, attendance.text

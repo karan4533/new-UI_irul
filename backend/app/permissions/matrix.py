@@ -212,7 +212,8 @@ ROLE_PERMISSIONS.update(
         # Account Assistant = collect/ops finance (staff sheet Accountants / Trainees).
         "accountassistant": list(_FINANCE_ASSISTANT),
         # Staff UIS + class attendance (P1-5 / Y-1)
-        "teacher": list(_STAFF_ACADEMIC),
+        # Teachers draft exam schedules (Director still approves). They do not configure weightage.
+        "teacher": list(dict.fromkeys([*_STAFF_ACADEMIC, "exams.write"])),
         # hr.employees.read: campus teacher directory for Class Timetable / allocations (read-only).
         "coordinator": [
             *_STAFF_ACADEMIC,

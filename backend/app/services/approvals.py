@@ -36,7 +36,7 @@ WORKFLOWS: dict[str, dict] = {
     "marks_correction": {"submit": {"teacher", "coordinator"}, "chain": MARKS_CORRECTION_CHAIN},
     "section_change": {"submit": {"teacher", "coordinator", "principal"}, "chain": ACADEMIC_CHAIN},
     "timetable": {"submit": {"principal", "coordinator"}, "chain": ["director"]},
-    "exam_timetable": {"submit": {"principal", "coordinator"}, "chain": ["director"]},
+    "exam_timetable": {"submit": {"teacher", "principal", "coordinator"}, "chain": ["director"]},
     "academic_calendar": {"submit": {"principal", "coordinator"}, "chain": ["director"]},
     "store_request": {
         "submit": {"teacher", "coordinator", "principal"},

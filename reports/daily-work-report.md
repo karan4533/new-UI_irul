@@ -8,6 +8,43 @@ New days go at the top. Older days stay below so the history is in one file.
 
 ---
 
+## 1 December 2026 - School lifecycle screens connected to the server
+
+**Done.**
+- Placement, promotion and coordinator grade bands are on Coordinator, Principal, Director and Admin routes. Teachers still cannot place students.
+- Class timetables for Teacher, Coordinator and Director use the shared server timetable. Exam create, list and Director approval use the exam API. A teacher can draft an exam; the Director still approves it.
+- Report cards, class attendance (Teacher, Coordinator, Admin), parent fee checkout (Razorpay intent and confirm), hostel assignments, audit logs, star-of-the-month matrix and chat use the server when the user is signed in.
+- Pre-primary promotion is one step: Pre-KG to LKG to UKG to Grade 1, and only Principal, Director or Admin can do it. An unreadable class name no longer counts as Grade 6 for a student login.
+- `docs/SCHOOL_LIFECYCLE_WORKFLOW.md` now matches what is connected. Weightage still locks for the whole class once any exam has started. The request-audit middleware stays off.
+
+**Still open.**
+- A student's own attendance page, hostel outings, and transport or hostel payment pages are still browser workflows.
+- Parent checkout needs a Razorpay key; without it the screen reports the error and does not mark the fee paid.
+- Not checked in the browser this session.
+
+**Checks.** Teacher exam permission, junior-class student login, and pre-primary grade helpers: 10 passed.
+
+---
+
+## 1 December 2026 - Timetable and extended class fixes, school workflow document
+
+**Done.**
+- Class timetables: the Principal screen no longer shows "Wait for class timetables to finish loading before saving". The timetable data now loads the server copy before any save or delete, and refuses to save from an unloaded copy so it cannot wipe campus rows. Create, edit, delete and approve actions show a real error message when they fail.
+- Admin Timetable and Add Timetable pages now reuse the live Principal timetable screens. Admin Extended Class pages now reuse the live Teacher extra class screens, with a new view route.
+- Extended class: "Mark as conducted" and Delete now save to the server (PATCH and DELETE) instead of the browser only. The backend PATCH accepts `status` and `sessionNotes`.
+- Coordinator weekly timetable shows the coordinator view instead of the teacher one.
+- Wrote `docs/SCHOOL_LIFECYCLE_WORKFLOW.md`: the full path after admission (fee gate, placement, teacher allocation, timetable, exam schedule, marks, results, promotion, fees and receipts, leave, chat, star of the month, audit trail), with the known gaps.
+- Built two interactive diagrams: `docs/diagrams/join-school/join-school.html` and `docs/diagrams/exam-cycle/exam-cycle.html`.
+- Pushed the timetable and extended class code to `newui/wip/2026-11-30-principal-catalogue`. The workflow document and diagrams are not committed yet.
+
+**Still open.**
+- Not checked live: the Principal timetable save, Teacher Allocation and the new Admin pages need a signed-in check by the user.
+- Teacher Allocation data has the same load-before-save risk and has not been changed.
+- Not connected to the server yet: placement, promotion, grade-band editor, mark entry and approval, report cards, student fee payment, hostel, attendance screens.
+- About 88 older static source checks in the backend suite still fail; they were not part of today's work.
+
+---
+
 ## 30 November 2026 (night) - QMIS Academic Module End-to-End Audit (Read-Only Verification)
 
 **Scope.** Complete end-to-end audit of the QMIS Academic Module integrated into IRUL UI (`http://localhost:5173`) against QMIS FastAPI (`http://127.0.0.1:8000`) and PostgreSQL (`qmis_erp_staging`, Alembic head `0030_communication_groups`, 58 tables). Audit-only pass: zero business code modified, zero PostgreSQL records mutated/seeded/deleted, `CA-05` comment marker and logic preserved.
