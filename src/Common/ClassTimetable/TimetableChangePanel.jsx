@@ -1,11 +1,26 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'react-toastify'
-import { DAYS, SUBJECTS, TEACHERS, addTimetableChangeRequest, getTimetableChangeRequests } from '../../Pages/Principal/ClassTimetable/classTimetableData'
+import {
+    CLASS_TIMETABLES_UPDATED_EVENT,
+    DAYS,
+    SUBJECTS,
+    TEACHERS,
+    addTimetableChangeRequest,
+    getTimetableChangeRequests,
+    hydrateTimetableChangeRequests,
+} from '../../Pages/Principal/ClassTimetable/classTimetableData'
 
 const inputClass = 'text-sm border border-[#D9D9D9] rounded-md px-2 py-2 w-full'
 
 export default function TimetableChangePanel({ requestedBy, requestedByRole }) {
     const [rows, setRows] = useState(() => getTimetableChangeRequests().filter((item) => item.requestedByRole === requestedByRole))
+
+    useEffect(() => {
+        const refresh = () => setRows(getTimetableChangeRequests().filter((item) => item.requestedByRole === requestedByRole))
+        hydrateTimetableChangeRequests().then(refresh)
+        window.addEventListener(CLASS_TIMETABLES_UPDATED_EVENT, refresh)
+        return () => window.removeEventListener(CLASS_TIMETABLES_UPDATED_EVENT, refresh)
+    }, [requestedByRole])
     const [form, setForm] = useState({
         className: 'Grade 10',
         section: 'A',

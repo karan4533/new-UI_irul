@@ -9,6 +9,7 @@ import {
     getTeacherById,
     saveTeacherAllocation,
 } from './teacherAllocationData'
+import { useTeacherAllocationData } from './useTeacherAllocationData'
 
 const buildInitialValues = (allocation) => ({
     status: allocation.status === 'Not Allocated' ? 'Active' : allocation.status,
@@ -19,6 +20,7 @@ const buildInitialValues = (allocation) => ({
 })
 
 const EditTeacherAllocation = () => {
+    useTeacherAllocationData()
     const { employeeId } = useParams()
     const navigate = useNavigate()
     const location = useLocation()

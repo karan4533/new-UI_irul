@@ -114,8 +114,8 @@ const ExamScheduleForm = ({ onSubmit }) => {
                     </div>
                 </div>
                 <div className='flex flex-col gap-y-2'>
-                    <label htmlFor='teacher-name' className='text-base font-medium text-[#1E1E1E]'>Teacher Name:</label>
-                    <input type='text' id='teacher-name' name='teacherName' required placeholder='e.g. Mr. Anil Kumar' className={inputClass} />
+                    <label htmlFor='coordinator-name' className='text-base font-medium text-[#1E1E1E]'>Teacher Name:</label>
+                    <input type='text' id='coordinator-name' name='teacherName' required placeholder='e.g. Mr. Anil Kumar' className={inputClass} />
                 </div>
             </div>
 

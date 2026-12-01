@@ -4,10 +4,16 @@ import {
     replaceAcademicsCollectionApi,
     stripAcademicsMeta,
 } from '../../../services/api/academicsApiService'
+import {
+    hydrateAcademicsCollection,
+    readAcademicsCollection,
+    writeAcademicsCollection,
+} from '../../../services/api/academicsLiveCollection'
 
 const STORAGE_KEY = 'principal-class-timetables'
 const CHANGE_KEY = 'principal-class-timetable-change-requests'
-const CLASS_TIMETABLES_UPDATED_EVENT = 'schoolerp-class-timetables-updated'
+const CHANGE_COLLECTION = 'class-timetable-change-requests'
+export const CLASS_TIMETABLES_UPDATED_EVENT = 'schoolerp-class-timetables-updated'
 
 let apiMemoryTimetables = null
 let timetableHydrateStatus = 'idle'
@@ -113,9 +119,11 @@ export const hydrateClassTimetablesFromApi = async ({ force = false } = {}) => {
             timetableHydrateError = ''
             try {
                 localStorage.removeItem(STORAGE_KEY)
+                localStorage.removeItem(CHANGE_KEY)
             } catch {
                 /* ignore */
             }
+            await hydrateAcademicsCollection(CHANGE_COLLECTION, { force: true })
             emitUpdated()
             return true
         } catch (error) {
@@ -272,6 +280,7 @@ export const validateTimetableConflicts = ({ className, section, timelines = [],
 }
 
 const readChanges = () => {
+    if (canUseAcademicsApi()) return readAcademicsCollection(CHANGE_COLLECTION) || []
     try {
         const stored = localStorage.getItem(CHANGE_KEY)
         if (stored) return JSON.parse(stored)
@@ -280,6 +289,19 @@ const readChanges = () => {
     }
     return []
 }
+
+/** Live: whole-list save to class-timetable-change-requests (memory updates first). Demo: localStorage. */
+const saveChanges = (items) => {
+    if (canUseAcademicsApi()) {
+        writeAcademicsCollection(CHANGE_COLLECTION, items)
+        emitUpdated()
+        return
+    }
+    localStorage.setItem(CHANGE_KEY, JSON.stringify(items))
+}
+
+/** Ensures the change-request list is loaded on pages that show it (live mode only). */
+export const hydrateTimetableChangeRequests = () => hydrateAcademicsCollection(CHANGE_COLLECTION)
 
 export const getTimetableChangeRequests = () => readChanges()
 
@@ -303,7 +325,7 @@ export const addTimetableChangeRequest = (payload) => {
         reviewedAt: '',
         rejectionReason: '',
     }
-    localStorage.setItem(CHANGE_KEY, JSON.stringify([record, ...items]))
+    saveChanges([record, ...items])
     return record
 }
 
@@ -367,6 +389,6 @@ export const decideTimetableChangeRequest = (id, approved, reviewer, rejectionRe
             }
             : item
     ))
-    localStorage.setItem(CHANGE_KEY, JSON.stringify(next))
+    saveChanges(next)
     return next
 }

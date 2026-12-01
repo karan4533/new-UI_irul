@@ -1,4 +1,60 @@
+import { canUseAcademicsApi } from '../../../services/api/academicsApiService'
+import {
+    getAcademicsLiveStatus,
+    hydrateAcademicsCollection,
+    readAcademicsCollection,
+    writeAcademicsCollection,
+} from '../../../services/api/academicsLiveCollection'
+import { listEmployees } from '../../../services/api/hrApiService'
+
 const STORAGE_KEY = 'principal-teacher-allocation'
+const ALLOCATION_COLLECTION = 'teacher-allocations'
+export const TEACHER_ALLOCATIONS_UPDATED_EVENT = 'schoolerp-teacher-allocations-updated'
+const TEACHER_MATCHERS = ['teacher', 'faculty', 'educator']
+
+/** Live HR teachers (designation/department/category text), refreshed by hydrateTeacherAllocations(). */
+let liveTeachers = null
+
+const emitAllocationsUpdated = () => {
+    try {
+        window.dispatchEvent(new CustomEvent(TEACHER_ALLOCATIONS_UPDATED_EVENT))
+    } catch {
+        /* ignore */
+    }
+}
+
+const isTeacherEmployee = (employee) => {
+    const haystack = [employee.designation, employee.department, employee.category].join(' ').toLowerCase()
+    return TEACHER_MATCHERS.some((word) => haystack.includes(word))
+}
+
+const toTeacherRecord = (employee) => ({
+    employeeId: employee.id,
+    name: employee.name,
+    department: employee.department || '',
+    designation: employee.designation || '',
+    qualification: '',
+    joiningDate: employee.joiningDate || '',
+    profilePhoto: '',
+})
+
+/** Teacher roster: the HR teacher list when live, the demo list otherwise. */
+const teacherRoster = () => (canUseAcademicsApi() ? (liveTeachers || []) : TEACHERS)
+
+/** Loads allocations and the HR teacher roster (live mode only). */
+export const hydrateTeacherAllocations = async () => {
+    if (!canUseAcademicsApi()) return
+    const [, employees] = await Promise.all([
+        hydrateAcademicsCollection(ALLOCATION_COLLECTION, { force: true }),
+        listEmployees().catch(() => ({ success: false, data: [] })),
+    ])
+    if (employees?.success) {
+        liveTeachers = (Array.isArray(employees.data) ? employees.data : [])
+            .filter(isTeacherEmployee)
+            .map(toTeacherRecord)
+    }
+    emitAllocationsUpdated()
+}
 
 export const ROUTE_BASE = '/principal/academic/teacher-allocation'
 
@@ -156,6 +212,7 @@ const DEFAULT_ALLOCATIONS = [
 ]
 
 export const getAllocations = () => {
+    if (canUseAcademicsApi()) return readAcademicsCollection(ALLOCATION_COLLECTION) || []
     try {
         const stored = localStorage.getItem(STORAGE_KEY)
         if (stored) return JSON.parse(stored)
@@ -165,12 +222,23 @@ export const getAllocations = () => {
     return [...DEFAULT_ALLOCATIONS]
 }
 
+/** Live: whole-list save to teacher-allocations (Principal-owned). Demo: localStorage. */
 export const saveAllocations = (records) => {
+    if (canUseAcademicsApi()) {
+        // Never write over the server list unless it loaded: a failed load is an empty memory copy,
+        // and a whole-list PUT of that would erase every allocation.
+        if (getAcademicsLiveStatus(ALLOCATION_COLLECTION).status !== 'ready') {
+            return { success: false, error: 'Teacher allocations have not loaded. Reload the page and try again.' }
+        }
+        writeAcademicsCollection(ALLOCATION_COLLECTION, records)
+        emitAllocationsUpdated()
+        return { success: true }
+    }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(records))
 }
 
 export const getTeacherById = (employeeId) =>
-    TEACHERS.find((item) => item.employeeId === employeeId) ?? null
+    teacherRoster().find((item) => item.employeeId === employeeId) ?? null
 
 export const getAllocationByEmployeeId = (employeeId) =>
     getAllocations().find((item) => item.employeeId === employeeId) ?? null
@@ -194,7 +262,7 @@ export const getTeacherAllocationRow = (teacher) => {
 }
 
 export const getTeacherAllocationRows = () =>
-    TEACHERS.map((teacher) => getTeacherAllocationRow(teacher))
+    teacherRoster().map((teacher) => getTeacherAllocationRow(teacher))
 
 export const emptyTeacherAllocationFilters = {
     search: '',

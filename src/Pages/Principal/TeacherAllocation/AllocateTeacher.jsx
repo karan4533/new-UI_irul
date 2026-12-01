@@ -9,6 +9,7 @@ import {
     getTeacherById,
     saveTeacherAllocation,
 } from './teacherAllocationData'
+import { useTeacherAllocationData } from './useTeacherAllocationData'
 
 const buildInitialValues = (employeeId) => {
     const existing = getAllocationByEmployeeId(employeeId)
@@ -26,6 +27,7 @@ const buildInitialValues = (employeeId) => {
 }
 
 const AllocateTeacher = () => {
+    useTeacherAllocationData()
     const { employeeId } = useParams()
     const navigate = useNavigate()
     const location = useLocation()

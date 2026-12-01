@@ -1,7 +1,18 @@
-import React from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft } from 'lucide-react'
-import { getExtraClassById } from './extraClassData'
+import React, { useEffect, useState } from 'react'
+import { useNavigate, useParams, useLocation } from 'react-router-dom'
+import { ArrowLeft, CheckCircle2, Clock, Check, Users, UserCheck, UserX } from 'lucide-react'
+import { getExtraClassById, updateExtraClassStatus } from './extraClassData'
+import { useAcademicsLiveCollection } from '../../../services/api/useAcademicsLiveCollection'
+import { canUseAcademicsApi } from '../../../services/api/academicsApiService'
+
+const DEFAULT_COHORT_STUDENTS = [
+    { id: 'STU-01', rollNo: '10A-01', name: 'Aarav Patel', status: 'Present' },
+    { id: 'STU-02', rollNo: '10A-02', name: 'Arjun Sharma', status: 'Present' },
+    { id: 'STU-03', rollNo: '10A-05', name: 'Divya Krishnan', status: 'Present' },
+    { id: 'STU-04', rollNo: '10A-08', name: 'Kavita Sundaram', status: 'Present' },
+    { id: 'STU-05', rollNo: '10A-12', name: 'Rahul Varma', status: 'Absent' },
+    { id: 'STU-06', rollNo: '10A-14', name: 'Sneha Ranganathan', status: 'Present' },
+]
 
 const Section = ({ title, children }) => (
     <div className='bg-white rounded-2xl shadow-md p-4'>
@@ -13,29 +24,150 @@ const Section = ({ title, children }) => (
 const Field = ({ label, value }) => (
     <div className='flex flex-col gap-y-1'>
         <span className='text-base font-medium text-[#808080]'>{label}</span>
-        <span className='text-sm text-[#1E1E1E] whitespace-pre-wrap wrap-break-word'>
+        <span className='text-sm text-[#1E1E1E] whitespace-pre-wrap break-words'>
             {value || '—'}
         </span>
     </div>
 )
 
-const ViewExtraClass = () => {
+const ViewExtraClass = ({ listPath = null }) => {
     const { id } = useParams()
     const navigate = useNavigate()
-    const record = getExtraClassById(id)
+    const location = useLocation()
+
+    const resolvedListPath = listPath || (
+        location.pathname.startsWith('/principal')
+            ? '/principal/class/extra-class'
+            : location.pathname.startsWith('/coordinator')
+                ? '/coordinator/class/extra-class'
+                : '/coordinator/class/extra-class'
+    )
+
+    const [record, setRecord] = useState(() => getExtraClassById(id))
+    const [isConducting, setIsConducting] = useState(false)
+    const [notes, setNotes] = useState(() => record?.sessionNotes || '')
+    const [attendance, setAttendance] = useState(() => record?.attendanceList || (canUseAcademicsApi() ? [] : DEFAULT_COHORT_STUDENTS))
+    const { version } = useAcademicsLiveCollection('extra-classes')
+
+    useEffect(() => {
+        if (!canUseAcademicsApi()) return
+        const next = getExtraClassById(id)
+        setRecord(next)
+        setNotes(next?.sessionNotes || '')
+        setAttendance(next?.attendanceList || [])
+    }, [id, version])
+
+    const toggleStudentAttendance = (stuId) => {
+        setAttendance((prev) =>
+            prev.map((s) => (s.id === stuId ? { ...s, status: s.status === 'Present' ? 'Absent' : 'Present' } : s))
+        )
+    }
+
+    const handleConduct = (e) => {
+        e.preventDefault()
+        if (!record) return
+        updateExtraClassStatus(record.id, 'Received & Conducted', notes, attendance)
+        setRecord(getExtraClassById(id))
+        setIsConducting(false)
+    }
 
     return (
         <section className='space-y-6'>
-            <div className='flex flex-wrap items-center gap-3'>
+            <div className='flex flex-wrap items-center justify-between gap-3'>
                 <button
                     type='button'
-                    onClick={() => navigate('/coordinator/class/extra-class')}
+                    onClick={() => navigate(resolvedListPath)}
                     className='inline-flex items-center gap-2 text-sm text-[#515DEF] border border-[#515DEF] rounded-md px-4 py-2 hover:bg-[#515DEF] hover:text-white transition-colors cursor-pointer'
                 >
                     <ArrowLeft size={18} />
                     Back to list
                 </button>
+
+                {record && record.status !== 'Received & Conducted' && !isConducting && (
+                    <button
+                        type='button'
+                        onClick={() => setIsConducting(true)}
+                        className='inline-flex items-center gap-2 text-sm bg-emerald-600 text-white rounded-md px-4 py-2 hover:bg-emerald-700 transition-colors cursor-pointer font-semibold shadow-xs'
+                    >
+                        <CheckCircle2 size={16} />
+                        Receive & Conduct Class
+                    </button>
+                )}
             </div>
+
+            {isConducting && (
+                <div className='bg-emerald-50 border border-emerald-200 rounded-2xl p-5 space-y-4'>
+                    <h3 className='text-sm font-bold text-emerald-900 flex items-center gap-2'>
+                        <CheckCircle2 size={18} className='text-emerald-600' />
+                        Confirm Class Delivery &amp; Record Student Attendance
+                    </h3>
+                    <form onSubmit={handleConduct} className='space-y-4'>
+                        <div>
+                            <label className='block text-xs font-bold text-emerald-950 uppercase mb-1'>Session Delivery Notes</label>
+                            <textarea
+                                rows={3}
+                                required
+                                value={notes}
+                                onChange={(e) => setNotes(e.target.value)}
+                                placeholder='Enter session summary, attendance highlights, topics covered, assignment details...'
+                                className='w-full px-3 py-2 text-sm border border-emerald-300 rounded-lg bg-white focus:outline-emerald-600'
+                            />
+                        </div>
+
+                        <div>
+                            <div className='flex items-center justify-between mb-2'>
+                                <label className='block text-xs font-bold text-emerald-950 uppercase'>Student Attendance Roster</label>
+                                <span className='text-xs text-emerald-800 font-semibold'>
+                                    {attendance.filter((s) => s.status === 'Present').length} / {attendance.length} Present
+                                </span>
+                            </div>
+                            <div className='grid grid-cols-1 sm:grid-cols-2 gap-2 bg-white p-3 rounded-xl border border-emerald-200 max-h-56 overflow-y-auto'>
+                                {attendance.map((stu) => {
+                                    const isPresent = stu.status === 'Present'
+                                    return (
+                                        <div
+                                            key={stu.id}
+                                            className='flex items-center justify-between p-2 rounded-lg border border-slate-100 hover:bg-slate-50 text-xs'
+                                        >
+                                            <div>
+                                                <span className='font-mono font-bold text-slate-500 mr-2'>{stu.rollNo}</span>
+                                                <span className='font-bold text-slate-800'>{stu.name}</span>
+                                            </div>
+                                            <button
+                                                type='button'
+                                                onClick={() => toggleStudentAttendance(stu.id)}
+                                                className={`px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
+                                                    isPresent
+                                                        ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                                                        : 'bg-red-100 text-red-800 hover:bg-red-200'
+                                                }`}
+                                            >
+                                                {isPresent ? 'Present' : 'Absent'}
+                                            </button>
+                                        </div>
+                                    )
+                                })}
+                            </div>
+                        </div>
+
+                        <div className='flex justify-end gap-2 pt-2 border-t border-emerald-200'>
+                            <button
+                                type='button'
+                                onClick={() => setIsConducting(false)}
+                                className='px-4 py-1.5 text-xs text-slate-600 hover:bg-white rounded-lg'
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type='submit'
+                                className='px-4 py-1.5 text-xs bg-emerald-600 text-white font-semibold rounded-lg hover:bg-emerald-700 shadow-xs'
+                            >
+                                Save &amp; Mark Conducted
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
 
             {!record ? (
                 <div className='bg-white rounded-2xl shadow-md p-8 text-center text-[#667085]'>
@@ -43,15 +175,30 @@ const ViewExtraClass = () => {
                 </div>
             ) : (
                 <>
-                    <div className='bg-white rounded-2xl shadow-md p-4'>
-                        <h1 className='text-2xl font-semibold text-black'>{record.extraClassId}</h1>
-                        <p className='text-sm text-[#667085] mt-2'>
-                            <span className='font-medium text-[#1E1E1E]'>{record.subject}</span>
-                            {' · '}
-                            <span>Class {record.classSection}</span>
-                            {' · '}
-                            <span>{record.date}</span>
-                        </p>
+                    <div className='bg-white rounded-2xl shadow-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4'>
+                        <div>
+                            <h1 className='text-2xl font-semibold text-black'>{record.extraClassId}</h1>
+                            <p className='text-sm text-[#667085] mt-1'>
+                                <span className='font-medium text-[#1E1E1E]'>{record.subject}</span>
+                                {' · '}
+                                <span>Class {record.classSection}</span>
+                                {' · '}
+                                <span>{record.date}</span>
+                            </p>
+                        </div>
+                        <div>
+                            {record.status === 'Received & Conducted' ? (
+                                <span className='inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300'>
+                                    <Check size={14} />
+                                    Received &amp; Conducted
+                                </span>
+                            ) : (
+                                <span className='inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300'>
+                                    <Clock size={14} />
+                                    Scheduled
+                                </span>
+                            )}
+                        </div>
                     </div>
 
                     <Section title='Extended Class Information'>
@@ -64,7 +211,56 @@ const ViewExtraClass = () => {
                             <Field label='Start Time' value={record.startTime} />
                             <Field label='End Time' value={record.endTime} />
                             <Field label='Venue' value={record.venue} />
-                            <Field label='Reason' value={record.reason} />
+                            <Field label='Status' value={record.status || 'Scheduled'} />
+                            <div className='sm:col-span-2 lg:col-span-3'>
+                                <Field label='Reason / Objectives' value={record.reason} />
+                            </div>
+                            {record.sessionNotes && (
+                                <div className='sm:col-span-2 lg:col-span-3 bg-slate-50 p-4 rounded-xl border border-slate-200'>
+                                    <Field label='Conducted Session Notes' value={record.sessionNotes} />
+                                </div>
+                            )}
+                        </div>
+                    </Section>
+
+                    <Section title='Student Cohort Attendance & Participation'>
+                        <div className='space-y-4'>
+                            <div className='flex items-center justify-between text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-100'>
+                                <div className='flex items-center gap-4'>
+                                    <span>Total Allocated: <strong className='text-slate-900'>{attendance.length} Students</strong></span>
+                                    <span>Present: <strong className='text-emerald-700'>{attendance.filter((s) => s.status === 'Present').length}</strong></span>
+                                    <span>Absent: <strong className='text-red-700'>{attendance.filter((s) => s.status === 'Absent').length}</strong></span>
+                                </div>
+                                <span className='font-bold text-blue-700'>
+                                    Attendance Rate: {Math.round((attendance.filter((s) => s.status === 'Present').length / (attendance.length || 1)) * 100)}%
+                                </span>
+                            </div>
+
+                            <div className='grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3'>
+                                {attendance.map((stu) => {
+                                    const isPresent = stu.status === 'Present'
+                                    return (
+                                        <div
+                                            key={stu.id}
+                                            className='p-3 rounded-xl border border-slate-200/80 bg-white flex items-center justify-between'
+                                        >
+                                            <div>
+                                                <span className='font-mono text-[10px] text-slate-500 block'>{stu.rollNo}</span>
+                                                <span className='font-bold text-slate-900 text-xs'>{stu.name}</span>
+                                            </div>
+                                            <span
+                                                className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                                                    isPresent
+                                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                        : 'bg-red-50 text-red-700 border-red-200'
+                                                }`}
+                                            >
+                                                {stu.status}
+                                            </span>
+                                        </div>
+                                    )
+                                })}
+                            </div>
                         </div>
                     </Section>
                 </>

@@ -17,11 +17,13 @@ import {
     getTeacherAllocationRows,
     removeTeacherAllocation,
 } from './teacherAllocationData'
+import { useTeacherAllocationData } from './useTeacherAllocationData'
 
 const filterInputClass =
     'text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full bg-white'
 
 const TeacherAllocationList = () => {
+    useTeacherAllocationData()
     const location = useLocation()
     const routeBase = location.pathname.startsWith('/admin') ? '/admin/academic/teacher-allocation' : ROUTE_BASE
     const [rows, setRows] = useState(() => getTeacherAllocationRows())

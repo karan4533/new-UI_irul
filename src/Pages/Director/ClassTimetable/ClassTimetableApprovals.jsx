@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import DatePicker from 'react-datepicker'
 import 'react-datepicker/dist/react-datepicker.css'
 import { Calendar, ChevronRight, Download, Eye } from 'lucide-react'
@@ -10,6 +10,30 @@ import {
     CLASS_TIMETABLE_APPROVALS,
     approvalStatusColor,
 } from '../timetableApprovalsData'
+import { canUseAcademicsApi } from '../../../services/api/academicsApiService'
+import {
+    CLASS_TIMETABLES_UPDATED_EVENT,
+    getClassSectionLabel,
+    getClassTimetables,
+    hydrateClassTimetablesFromApi,
+    saveClassTimetables,
+} from '../../Principal/ClassTimetable/classTimetableData'
+
+/** Live: the same class timetable records the Principal submits and approves. */
+const liveApprovalRows = () => getClassTimetables().map((record) => ({
+    ...record,
+    classSection: getClassSectionLabel(record),
+    academicYear: record.academicYear || '',
+    submittedBy: record.submittedBy || '',
+    submittedDate: record.submittedDate || '',
+    approvalStatus: record.approvalStatus || 'Pending',
+    rejectionReason: record.rejectionReason || '',
+}))
+
+/** Writes the status onto the live record (persisted by saveClassTimetables). */
+const setLiveStatus = (id, changes) => {
+    saveClassTimetables(getClassTimetables().map((item) => (item.id === id ? { ...item, ...changes } : item)))
+}
 
 const ClassTimetableApprovals = () => {
     const [fromDate, setFromDate] = useState(new Date())
@@ -21,7 +45,15 @@ const ClassTimetableApprovals = () => {
     const [selectedEntry, setSelectedEntry] = useState(null)
     const [search, setSearch] = useState('')
     const [statusFilter, setStatusFilter] = useState('')
-    const [approvals, setApprovals] = useState(() => [...CLASS_TIMETABLE_APPROVALS])
+    const [approvals, setApprovals] = useState(() => (canUseAcademicsApi() ? liveApprovalRows() : [...CLASS_TIMETABLE_APPROVALS]))
+
+    useEffect(() => {
+        if (!canUseAcademicsApi()) return undefined
+        const refresh = () => setApprovals(liveApprovalRows())
+        hydrateClassTimetablesFromApi().then(refresh)
+        window.addEventListener(CLASS_TIMETABLES_UPDATED_EVENT, refresh)
+        return () => window.removeEventListener(CLASS_TIMETABLES_UPDATED_EVENT, refresh)
+    }, [])
 
     const filteredApprovals = useMemo(() => {
         const query = search.trim().toLowerCase()
@@ -35,6 +67,10 @@ const ClassTimetableApprovals = () => {
     }, [approvals, search, statusFilter])
 
     const handleApprove = (id) => {
+        if (canUseAcademicsApi()) {
+            setLiveStatus(id, { approvalStatus: 'Approved', rejectionReason: '' })
+            return
+        }
         setApprovals((prev) =>
             prev.map((item) =>
                 item.id === id
@@ -51,6 +87,12 @@ const ClassTimetableApprovals = () => {
 
     const handleDenyConfirm = (reason) => {
         if (!selectedEntry) return
+        if (canUseAcademicsApi()) {
+            setLiveStatus(selectedEntry.id, { approvalStatus: 'Denied', rejectionReason: reason })
+            setDenyModal(false)
+            setSelectedEntry(null)
+            return
+        }
         setApprovals((prev) =>
             prev.map((item) =>
                 item.id === selectedEntry.id

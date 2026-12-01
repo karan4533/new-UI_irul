@@ -8,8 +8,10 @@ import {
     getAllocationByEmployeeId,
     getTeacherById,
 } from './teacherAllocationData'
+import { useTeacherAllocationData } from './useTeacherAllocationData'
 
 const ViewTeacherAllocation = () => {
+    useTeacherAllocationData()
     const { employeeId } = useParams()
     const navigate = useNavigate()
     const location = useLocation()
