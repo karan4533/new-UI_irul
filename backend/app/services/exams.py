@@ -323,12 +323,17 @@ def update_exam(
     section: str | None = None,
     teacher_name: str | None = None,
 ) -> dict:
-    """Update campus exam fields and reopen Principal/Director approval."""
+    """Update campus exam fields. Drafts stay drafts; submitted/decided exams reopen approval."""
     if end_date < start_date:
         fail(400, "validation_error", "endDate cannot be before startDate.")
     exam = _load_exam(db, actor, exam_id)
     if not _can_edit_exam(db, actor, exam):
         fail(403, "forbidden", "You are not allowed to edit this exam.")
+    was_draft = exam.approval_id is None
+    if not was_draft:
+        current = db.get(ApprovalRequest, exam.approval_id)
+        if current is not None and current.status == "pending":
+            fail(409, "conflict", "This timetable is awaiting approval and can't be edited until it is decided.")
     etype = _get_type(db, actor, code=exam_type)
     if not etype.active:
         fail(400, "validation_error", "Exam type is disabled.")
@@ -353,8 +358,9 @@ def update_exam(
             section=section if section is not None else ((exam.schedule or {}).get("section") if isinstance(exam.schedule, dict) else None),
             teacher_name=teacher_name if teacher_name is not None else ((exam.schedule or {}).get("teacherName") if isinstance(exam.schedule, dict) else None),
         )
-    # Drop prior approval so save returns the timetable to Pending.
-    exam.approval_id = None
+    if not was_draft:
+        # Drop prior approval so save returns the timetable to Pending.
+        exam.approval_id = None
     db.flush()
     write_audit(
         db,
@@ -365,6 +371,10 @@ def update_exam(
         campus_id=actor.campus_id,
         details=f"{exam.class_name}/{etype.code}",
     )
+    if was_draft:
+        # A draft stays a draft until it is explicitly submitted (POST /exams/{id}/submit).
+        db.commit()
+        return _exam_out(db, exam)
     return _submit_exam_approval(db, actor, exam)
 
 

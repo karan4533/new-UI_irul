@@ -1,6 +1,7 @@
 import { CLASSES, SECTIONS, SUBJECTS } from '../AssignedClass/assignedClassData'
 import { isLiveApiEnabled } from '../../../services/api/tokenStore.js'
-import { createExam, listExams } from '../../../services/api/examsApiService.js'
+import { examPayloadFromSchedule, subjectsFromTimelines } from './examScheduleMapping.js'
+import { createExam, listExams, submitExam } from '../../../services/api/examsApiService.js'
 
 export const APPROVAL_STATUSES = ['Approved', 'Pending', 'Rejected']
 
@@ -210,11 +211,13 @@ const DEFAULT_EXAM_SCHEDULE_LIST = [
 
 const isLive = () => isLiveApiEnabled()
 
-const mapLiveExam = (exam = {}) => withTimetable({
+export const mapLiveExam = (exam = {}) => withTimetable({
     ...exam,
-    classLabel: exam.classLabel || exam.className || '',
+    classLabel: exam.classSection || exam.classLabel || exam.className || '',
     teacherName: exam.teacherName || exam.submittedBy || '',
-    subjects: Array.isArray(exam.subjects) ? exam.subjects : [],
+    subjects: Array.isArray(exam.subjects) && exam.subjects.length
+        ? exam.subjects
+        : subjectsFromTimelines(exam.timelines),
 })
 
 /** Live-only: GET /api/v1/exams → schedule rows (empty until API returns; never seeded). */
@@ -249,21 +252,22 @@ export const getExamSchedules = () => {
     return seeded
 }
 
-const toIsoDate = (value) => {
-    const [day, month, year] = String(value || '').split('-')
-    return day && month && year ? `${year}-${month}-${day}` : ''
-}
-
-/** Live: POST /api/v1/exams (returns a promise). Mock: localStorage record. */
+/** Live: create the exam, then submit it for Director approval (returns a promise). Mock: localStorage record. */
 export const addExamSchedule = (payload) => {
     if (isLive()) {
-        return createExam({
-            name: payload.examName,
-            examType: payload.examType || 'MIDTERM',
-            className: payload.section ? `${payload.className}-${payload.section}` : payload.className,
-            startDateIso: toIsoDate(payload.examDate),
-            endDateIso: toIsoDate(payload.endDate),
-        })
+        return (async () => {
+            const created = await createExam(examPayloadFromSchedule(payload))
+            if (!created.success) return created
+            const submitted = await submitExam(created.data?.id)
+            if (!submitted.success) {
+                return {
+                    success: false,
+                    error: `Saved as a draft, but submitting for approval failed: ${submitted.error || 'unknown error'}`,
+                    data: created.data,
+                }
+            }
+            return created
+        })()
     }
     const list = getExamSchedules()
     const maxId = list.reduce((max, item) => {
@@ -304,4 +308,5 @@ export const addExamSchedule = (payload) => {
 export const getExamScheduleById = (id) =>
     getExamSchedules().find((item) => item.id === id) ?? null
 
+export { examPayloadFromSchedule, subjectsFromTimelines }
 export { CLASSES, SECTIONS, SUBJECTS }

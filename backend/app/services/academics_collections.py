@@ -80,6 +80,8 @@ _STAFF_ONLY_COLLECTIONS = {
 }
 # Teacher/coordinator content: question banks, transfers requested by staff, and the syllabus tracker.
 _STAFF_CONTENT_COLLECTIONS = {"question-banks", "student-transfers", "syllabus"}
+# Exam hall duty is posted by the exam coordinator (or leadership); a teacher only reads their own rows.
+_COORDINATOR_POSTED_COLLECTIONS = {"exam-hall-duty"}
 # Every staff form for these saves exactly one className and one section (both required, no "All").
 _CLASS_CONTENT_COLLECTIONS = {
     "home-fun",
@@ -139,6 +141,8 @@ def _can_write(db: Session, actor: User, collection: str) -> bool:
         return code in _EXTRA_WRITERS
     if collection in _STAFF_CONTENT_COLLECTIONS:
         return code in _CHANGE_WRITERS
+    if collection in _COORDINATOR_POSTED_COLLECTIONS:
+        return code in _FULL_WRITERS | {"coordinator"}
     return code in _FULL_WRITERS
 
 
@@ -290,10 +294,27 @@ def _change_request_owned(item: dict, actor: User) -> bool:
     return False
 
 
+def _hall_duty_owned(db: Session, actor: User, item: dict) -> bool:
+    """A duty belongs to the teacher it names: by login email/id, or by the HR employee linked to the login."""
+    if _change_request_owned(item, actor):
+        return True
+    employee_id = str(item.get("employeeId") or "").strip().lower()
+    if not employee_id:
+        return False
+    hr = db.scalar(
+        select(HrEmployee).where(HrEmployee.campus_id == actor.campus_id, HrEmployee.user_id == actor.id)
+    )
+    if hr is None:
+        return False
+    return employee_id in {str(hr.id).lower(), str(hr.employee_code or "").strip().lower()}
+
+
 def _staff_scoped_items(db: Session, actor: User, role: str, collection: str, items: list[dict]) -> list[dict]:
     """Teachers/coordinators only see allocation / grade-band rows — never campus-wide lists."""
     if role in _UNSCOPED_STAFF:
         return items
+    if collection == "exam-hall-duty" and role == "teacher":
+        return [item for item in items if _hall_duty_owned(db, actor, item)]
     if collection == "class-timetable-change-requests":
         if role == "teacher":
             owned = [item for item in items if _change_request_owned(item, actor)]
@@ -324,6 +345,45 @@ def _staff_scoped_items(db: Session, actor: User, role: str, collection: str, it
             return []
         return [item for item in items if _item_in_coordinator_band(item, band)]
     return items
+
+
+def hall_duty_teachers(db: Session, actor: User) -> list[dict]:
+    """Active teacher logins on this campus, for assigning exam hall duty. Poster roles only."""
+    if not _can_write(db, actor, "exam-hall-duty"):
+        fail(403, "forbidden", "You are not allowed to assign exam hall duty.")
+    from app.models import Role
+
+    rows = db.execute(
+        select(User)
+        .join(Role, Role.id == User.role_id)
+        .where(
+            User.campus_id == actor.campus_id,
+            User.is_active.is_(True),
+            Role.code == "teacher",
+        )
+    ).scalars().all()
+    employees = {
+        emp.user_id: emp
+        for emp in db.scalars(
+            select(HrEmployee).where(
+                HrEmployee.campus_id == actor.campus_id,
+                HrEmployee.user_id.in_([u.id for u in rows]),
+            )
+        ).all()
+    } if rows else {}
+    out = []
+    for login in rows:
+        emp = employees.get(login.id)
+        name = f"{emp.first_name} {emp.last_name}".strip() if emp else ""
+        out.append(
+            {
+                "userId": str(login.id),
+                "employeeId": (emp.employee_code or str(emp.id)) if emp else str(login.id),
+                "name": name or login.email,
+                "email": login.email,
+            }
+        )
+    return sorted(out, key=lambda o: (o["name"].lower(), o["email"].lower()))
 
 
 def list_records(db: Session, actor: User, collection: str) -> list[dict]:

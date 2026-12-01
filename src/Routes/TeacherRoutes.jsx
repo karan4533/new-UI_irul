@@ -55,6 +55,8 @@ import AnnouncementList from '../Pages/Teacher/Announcement/AnnouncementList'
 import ViewAnnouncement from '../Pages/Teacher/Announcement/ViewAnnouncement'
 import MarkEntry from '../Pages/Teacher/StudentEvaluation/MarkEntry/MarkEntry'
 import ExamSchedule from '../Pages/Teacher/StudentEvaluation/ExamSchedule/ExamSchedule'
+import ExamHallDuty from '../Pages/Teacher/ExamHallDuty/ExamHallDuty'
+import ResultSummary from '../Pages/Teacher/MarksResults/ResultSummary/ResultSummary'
 import EnterpriseRecognitionPage from '../Common/Recognition/EnterpriseRecognitionPage'
 import { TaskManagementRoutes } from '../Common/TaskManagement/TaskManagementRoutes'
 import { StudentStarRatingsRoutes } from '../Common/StudentStarRatings/StudentStarRatingsRoutes'
@@ -101,6 +103,8 @@ const TeacherRoutes = () => {
             <Route path="/teacher/student-evaluation/ca-pca" element={<Navigate to="/teacher/unit-tests" replace />} />
             <Route path="/teacher/student-evaluation/mark-entry" element={<MarkEntry />} />
             <Route path="/teacher/student-evaluation/exam-schedule" element={<ExamSchedule />} />
+            <Route path="/teacher/student-evaluation/exam-hall-duty" element={<ExamHallDuty />} />
+            <Route path="/teacher/student-evaluation/result-summary" element={<ResultSummary />} />
             <Route path="/teacher/student-evaluation/report-cards" element={<ReportCardGenerator />} />
             <Route path="/teacher/star-ratings" element={<EnterpriseRecognitionPage view="som" defaultDomain="academic" />} />
             <Route path="/teacher/user-management/students-list" element={<StudentsList />} />

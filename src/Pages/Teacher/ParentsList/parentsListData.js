@@ -1,4 +1,5 @@
 import noProfile from '../../../assets/images/no-profile.png'
+import { isLiveAcademics, readLiveRecords } from '../../../services/api/academicsLiveRecords.js'
 
 export const PARENTS_LIST = [
     {
@@ -57,5 +58,8 @@ export const PARENTS_LIST = [
     },
 ]
 
+/** Live: academics `parents-list` (empty until hydrated). Demo: static PARENTS_LIST. */
+export const getParentsList = () => (isLiveAcademics() ? readLiveRecords('parents-list') : PARENTS_LIST)
+
 export const getParentById = (id) =>
-    PARENTS_LIST.find((parent) => parent.id === id) ?? null
+    getParentsList().find((parent) => parent.id === id) ?? null

@@ -1,5 +1,8 @@
 import { SUBJECTS } from '../AssignedClass/assignedClassData'
-import { isLiveAcademics, readLiveRecords } from '../../../services/api/academicsLiveRecords.js'
+import { isLiveAcademics, readLiveRecords, writeLiveRecords } from '../../../services/api/academicsLiveRecords.js'
+import { emptyDutyForm, formatDutyDate, formatDutyTime, nextDutyId, validateDutyForm } from './hallDutyForm.js'
+import { listHallDutyTeachersApi } from '../../../services/api/academicsApiService.js'
+import { TEACHERS as DEMO_TEACHERS } from '../../Principal/TeacherAllocation/teacherAllocationData'
 
 export const TEACHER_NAME = 'Mr. Anil Kumar'
 export const TEACHER_EMPLOYEE_ID = 'EMP-T-1042'
@@ -103,8 +106,82 @@ export const EXAM_HALL_DUTY_LIST = [
     },
 ]
 
-/** Live: academics `exam-hall-duty` (empty until hydrated). Demo: static EXAM_HALL_DUTY_LIST. */
-export const getExamHallDutyList = () =>
-    (isLiveAcademics() ? readLiveRecords('exam-hall-duty') : EXAM_HALL_DUTY_LIST)
+const STORAGE_KEY = 'schoolerp-exam-hall-duty'
+const LIVE_COLLECTION = 'exam-hall-duty'
 
+const readDemoList = () => {
+    try {
+        const stored = localStorage.getItem(STORAGE_KEY)
+        if (stored) return JSON.parse(stored)
+    } catch {
+        /* ignore */
+    }
+    return EXAM_HALL_DUTY_LIST
+}
+
+/** Live: academics `exam-hall-duty` (empty until hydrated). Demo: the local list, seeded with the sample duties. */
+export const getExamHallDutyList = () => (isLiveAcademics() ? readLiveRecords(LIVE_COLLECTION) : readDemoList())
+
+/** A teacher only sees duties assigned to them (the server enforces this in live mode). */
+export const getDutiesForTeacher = (employeeId = TEACHER_EMPLOYEE_ID) =>
+    (isLiveAcademics()
+        ? getExamHallDutyList()
+        : getExamHallDutyList().filter((duty) => duty.employeeId === employeeId))
+
+const saveExamHallDutyList = (rows) => {
+    if (isLiveAcademics()) {
+        // Callers do not await: a failed save is rolled back by the collection store and reported by a toast.
+        writeLiveRecords(LIVE_COLLECTION, rows)
+        return
+    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(rows))
+}
+
+/** Teachers a duty can be assigned to: the campus teacher logins when live, the demo roster otherwise. */
+export const loadHallDutyTeachers = async () => {
+    if (isLiveAcademics()) {
+        const rows = await listHallDutyTeachersApi()
+        return rows.map((row) => ({ key: row.employeeId, employeeId: row.employeeId, name: row.name, email: row.email }))
+    }
+    return [
+        { key: TEACHER_EMPLOYEE_ID, employeeId: TEACHER_EMPLOYEE_ID, name: TEACHER_NAME, email: '' },
+        ...DEMO_TEACHERS.map((teacher) => ({
+            key: teacher.employeeId,
+            employeeId: teacher.employeeId,
+            name: teacher.name,
+            email: '',
+        })),
+    ]
+}
+
+/** Assign a duty. `teacher` is one entry from loadHallDutyTeachers(). Throws if the list is not loaded (live). */
+export const addExamHallDuty = (form, teacher, assignedBy = 'Exam Coordinator') => {
+    const rows = getExamHallDutyList()
+    const id = nextDutyId(rows)
+    const record = {
+        id,
+        dutyId: id,
+        teacherName: teacher.name,
+        employeeId: teacher.employeeId,
+        teacherEmail: teacher.email || '',
+        examName: form.examName.trim(),
+        subject: form.subject,
+        examDate: formatDutyDate(form.examDate),
+        hallNumber: form.hallNumber.trim(),
+        buildingName: form.buildingName.trim(),
+        floorNumber: form.floorNumber.trim(),
+        reportingTime: formatDutyTime(form.reportingTime),
+        examStartTime: formatDutyTime(form.examStartTime),
+        examEndTime: formatDutyTime(form.examEndTime),
+        assignedBy,
+    }
+    saveExamHallDutyList([record, ...rows])
+    return record
+}
+
+export const removeExamHallDuty = (id) => {
+    saveExamHallDutyList(getExamHallDutyList().filter((row) => row.id !== id))
+}
+
+export { emptyDutyForm, validateDutyForm, formatDutyDate, formatDutyTime }
 export { SUBJECTS }

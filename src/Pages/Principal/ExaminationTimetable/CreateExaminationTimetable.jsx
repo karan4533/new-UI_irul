@@ -41,7 +41,7 @@ const formFromRecord = (record) => ({
     className: record.className || '',
     section: record.section || '',
     teacherName: record.teacherName || '',
-    status: 'Published',
+    status: record.status === 'Draft' ? 'Draft' : 'Published',
     startDate: parseDateValue(record.startDateIso, record.startDate),
     endDate: parseDateValue(record.endDateIso, record.endDate),
     timelines: record.timelines?.length
@@ -60,6 +60,8 @@ const CreateExaminationTimetable = () => {
         examId: generateExamId(),
     }))
     const [errors, setErrors] = useState([])
+    // A draft can stay a draft or be submitted from here; anything else is resubmitted for approval on save.
+    const [originalStatus, setOriginalStatus] = useState('')
 
     useEffect(() => {
         if (!editId) return undefined
@@ -73,6 +75,7 @@ const CreateExaminationTimetable = () => {
                 navigate(ROUTE_BASE)
                 return
             }
+            setOriginalStatus(record.status)
             setForm(formFromRecord(record))
         })()
         return () => {
@@ -130,8 +133,20 @@ const CreateExaminationTimetable = () => {
                         toast.error(updated.error || 'Failed to update the examination timetable.')
                         return
                     }
+                    const wasDraft = originalStatus === 'Draft'
+                    if (wasDraft && form.status === 'Published') {
+                        const submitted = await submitExam(editId)
+                        if (!submitted.success) {
+                            await hydrateExamTimetablesFromApi()
+                            toast.error(`Draft saved, but submitting for Director approval failed: ${submitted.error || 'unknown error'}`)
+                            navigate(ROUTE_BASE)
+                            return
+                        }
+                    }
                     await hydrateExamTimetablesFromApi()
-                    toast.success('Examination timetable updated and resubmitted for Director approval.')
+                    if (wasDraft && form.status !== 'Published') toast.success('Draft updated.')
+                    else if (wasDraft) toast.success('Examination timetable submitted for Director approval.')
+                    else toast.success('Examination timetable updated and resubmitted for Director approval.')
                     navigate(ROUTE_BASE)
                     return
                 }
@@ -258,7 +273,7 @@ const CreateExaminationTimetable = () => {
                         </div>
                         <div className='flex flex-col gap-y-2'>
                             <label htmlFor='status' className='text-base font-medium text-[#1E1E1E]'>Status:</label>
-                            <select id='status' value={form.status} disabled={Boolean(editId)} onChange={(e) => updateField('status', e.target.value)} className={selectClass}>
+                            <select id='status' value={form.status} disabled={Boolean(editId) && originalStatus !== 'Draft'} onChange={(e) => updateField('status', e.target.value)} className={selectClass}>
                                 {EXAM_STATUSES.map((status) => (
                                     <option key={status} value={status}>{status}</option>
                                 ))}

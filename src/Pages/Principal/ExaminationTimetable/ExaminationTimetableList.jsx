@@ -21,6 +21,9 @@ import { EXAM_TIMETABLE_UPDATED_EVENT } from '../../../Common/ExaminationTimetab
 import { isLiveApiEnabled } from '../../../services/api/tokenStore'
 import IntegrationNotice from '../../../Common/ui/IntegrationNotice'
 
+// Live: a timetable that was submitted and has not been decided yet cannot be edited (the server rejects it).
+const isAwaitingApproval = (record) =>
+    isLiveApiEnabled() && record.status !== 'Draft' && record.approvalStatus === 'Pending'
 const ExaminationTimetableList = () => {
     const { role } = useAuth()
     const canDelete = canRoleDelete(role)
@@ -249,8 +252,8 @@ const ExaminationTimetableList = () => {
                                                 </button>
                                                 <button
                                                     type='button'
-                                                    disabled={record.status === 'Draft'}
-                                                    title={record.status === 'Draft' ? 'Submit this draft before editing it' : undefined}
+                                                    disabled={isAwaitingApproval(record)}
+                                                    title={isAwaitingApproval(record) ? 'Awaiting approval. It can be edited once it is decided.' : undefined}
                                                     onClick={() => navigate(`${CREATE_ROUTE}?edit=${encodeURIComponent(record.id)}`)}
                                                     className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-inherit'
                                                 >

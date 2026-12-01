@@ -630,3 +630,58 @@ def test_teacher_can_file_change_request(client):
     )
     assert put.status_code == 200, put.text
     assert put.json()[0]["id"] == "TCR-1"
+
+
+def _staff_headers(client, email: str, password: str):
+    return _login(client, email, password)
+
+
+def test_exam_hall_duty_posted_by_coordinator_and_scoped_for_teacher(client):
+    from tests.test_exams import USERS
+
+    coordinator = _staff_headers(client, *USERS["coordinator"])
+    teacher = _staff_headers(client, *TEACHER)
+
+    # Only poster roles can list assignable teachers.
+    assert client.get("/api/v1/academics/exam-hall-duty/teachers", headers=teacher).status_code == 403
+    options = client.get("/api/v1/academics/exam-hall-duty/teachers", headers=coordinator)
+    assert options.status_code == 200, options.text
+    me = next(o for o in options.json() if o["email"] == TEACHER[0])
+    assert me["name"] and me["employeeId"]
+
+    duties = [
+        {
+            "id": "DUTY-1",
+            "dutyId": "DUTY-1",
+            "teacherName": me["name"],
+            "employeeId": me["employeeId"],
+            "teacherEmail": me["email"],
+            "examName": "Mid Term",
+            "subject": "Maths",
+            "examDate": "15-09-2026",
+            "hallNumber": "Hall 1",
+            "assignedBy": "Exam Coordinator",
+        },
+        {
+            "id": "DUTY-2",
+            "dutyId": "DUTY-2",
+            "teacherName": "Someone Else",
+            "employeeId": "EMP-OTHER",
+            "teacherEmail": "other.teacher@qmis.edu",
+            "examName": "Mid Term",
+            "subject": "Physics",
+            "examDate": "16-09-2026",
+            "hallNumber": "Hall 2",
+            "assignedBy": "Exam Coordinator",
+        },
+    ]
+    assert client.put("/api/v1/academics/exam-hall-duty", json=duties, headers=coordinator).status_code == 200
+    # Teachers cannot post or change duties.
+    assert client.put("/api/v1/academics/exam-hall-duty", json=[], headers=teacher).status_code == 403
+
+    assert {d["id"] for d in client.get("/api/v1/academics/exam-hall-duty", headers=coordinator).json()} == {
+        "DUTY-1",
+        "DUTY-2",
+    }
+    mine = client.get("/api/v1/academics/exam-hall-duty", headers=teacher).json()
+    assert [d["id"] for d in mine] == ["DUTY-1"]

@@ -130,7 +130,7 @@ def update_exam_route(
     db: Session = Depends(get_db),
     user: User = Depends(require_permission("exams.write")),
 ) -> dict:
-    """Update exam details and reopen Principal/Director approval."""
+    """Update exam details. Drafts stay drafts; submitted/decided exams reopen approval."""
     return svc.update_exam(
         db,
         user,
