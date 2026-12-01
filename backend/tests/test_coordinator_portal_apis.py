@@ -28,7 +28,31 @@ def _login(client, email, password):
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
+def _ensure_campus_class(client, name: str) -> None:
+    """Exams can only target classes in the campus catalogue (Admin Class Details)."""
+    admin = _login(client, settings.admin_seed_email, settings.admin_seed_password)
+    existing = client.get("/api/v1/masters/classes", headers=admin)
+    assert existing.status_code == 200, existing.text
+    if name.lower() in {str(row.get("name") or "").strip().lower() for row in existing.json()}:
+        return
+    created = client.post("/api/v1/masters/classes", json={"name": name, "section": "A"}, headers=admin)
+    assert created.status_code == 201, created.text
+
+
 def test_coordinator_shared_reads_and_exams_write(client):
+    _ensure_campus_class(client, "Grade 6")
+    # Coordinators only write for the grades in their band (set by the Principal).
+    admin = _login(client, settings.admin_seed_email, settings.admin_seed_password)
+    principal = _login(client, settings.principal_seed_email, settings.principal_seed_password)
+    options = client.get("/api/v1/masters/class-teacher-options", headers=admin)
+    assert options.status_code == 200, options.text
+    uid = {row["email"]: row["user_id"] for row in options.json()}
+    band = client.put(
+        "/api/v1/students/coordinator-grade-bands",
+        headers=principal,
+        json={"userId": uid[settings.coordinator_seed_email], "gradeFrom": 1, "gradeTo": 8},
+    )
+    assert band.status_code == 200, band.text
     headers = _login(client, COORDINATOR[0], COORDINATOR[1])
 
     assert client.get("/api/v1/students", headers=headers).status_code == 200

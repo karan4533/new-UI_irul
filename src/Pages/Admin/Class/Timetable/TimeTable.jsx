@@ -13,9 +13,12 @@ import {
     saveClassTimetables,
 } from '../../../Principal/ClassTimetable/classTimetableData'
 import { canUseAcademicsApi } from '../../../../services/api/academicsApiService'
+import { useClassCatalogVersion } from '../../../../Common/RBAC/useClassCatalogOptions'
 
 const TimeTable = () => {
     const live = canUseAcademicsApi()
+    // Re-render when the school's class catalogue changes so the grade/section filters stay live.
+    useClassCatalogVersion()
     const [timetables, setTimetables] = useState(() => getClassTimetables())
     const [selectedClass, setSelectedClass] = useState('')
     const [selectedSection, setSelectedSection] = useState('')

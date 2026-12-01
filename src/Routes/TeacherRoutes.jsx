@@ -57,6 +57,10 @@ import AnnouncementList from '../Pages/Teacher/Announcement/AnnouncementList'
 import ViewAnnouncement from '../Pages/Teacher/Announcement/ViewAnnouncement'
 import MarkEntry from '../Pages/Teacher/StudentEvaluation/MarkEntry/MarkEntry'
 import ExamSchedule from '../Pages/Teacher/StudentEvaluation/ExamSchedule/ExamSchedule'
+import TeacherQuestionBanks from '../Pages/Teacher/StudentEvaluation/QuestionBanks/QuestionBanks'
+import TeacherAddQuestionBank from '../Pages/Teacher/StudentEvaluation/QuestionBanks/AddQuestionBank'
+import TeacherViewQuestionBank from '../Pages/Teacher/StudentEvaluation/QuestionBanks/ViewQuestionBank'
+import TeacherSyllabus from '../Pages/Teacher/Syllabus/Syllabus'
 import ExamHallDuty from '../Pages/Teacher/ExamHallDuty/ExamHallDuty'
 import ResultSummary from '../Pages/Teacher/MarksResults/ResultSummary/ResultSummary'
 import EnterpriseRecognitionPage from '../Common/Recognition/EnterpriseRecognitionPage'
@@ -106,6 +110,10 @@ const TeacherRoutes = () => {
             <Route path="/teacher/student-evaluation/mark-entry" element={<MarkEntry />} />
             <Route path="/teacher/student-evaluation/exam-schedule" element={<ExamSchedule />} />
             <Route path="/teacher/student-evaluation/exam-schedule/create" element={<CreateExaminationTimetable />} />
+            <Route path="/teacher/student-evaluation/questions-banks" element={<TeacherQuestionBanks />} />
+            <Route path="/teacher/student-evaluation/questions-banks/add" element={<TeacherAddQuestionBank />} />
+            <Route path="/teacher/student-evaluation/questions-banks/view/:id" element={<TeacherViewQuestionBank />} />
+            <Route path="/teacher/class/syllabus" element={<TeacherSyllabus />} />
             <Route path="/teacher/student-evaluation/exam-hall-duty" element={<ExamHallDuty />} />
             <Route path="/teacher/student-evaluation/result-summary" element={<ResultSummary />} />
             <Route path="/teacher/student-evaluation/report-cards" element={isLiveApiEnabled() ? <ReportCardsPage /> : <ReportCardGenerator />} />

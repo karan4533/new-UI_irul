@@ -39,8 +39,15 @@ import AddUnitTest from '../Pages/Coordinator/UnitTests/AddUnitTest'
 import ViewUnitTest from '../Pages/Coordinator/UnitTests/ViewUnitTest'
 import ReportCardGenerator from '../Common/Academic/ReportCardGenerator'
 import ReportCardsPage from '../Common/ReportCards/ReportCardsPage'
-import { PlacementRoutes } from './placementRoutes'
+import PromoteStudents from '../Pages/Coordinator/StudentPlacement/PromoteStudents'
 import CoordinatorGradeBands from '../Pages/Principal/CoordinatorGradeBands/CoordinatorGradeBands'
+import CreateExaminationTimetable from '../Pages/Principal/ExaminationTimetable/CreateExaminationTimetable'
+import QuestionBanks from '../Pages/Coordinator/StudentEvaluation/QuestionBanks/QuestionBanks'
+import AddQuestionBank from '../Pages/Coordinator/StudentEvaluation/QuestionBanks/AddQuestionBank'
+import ViewQuestionBank from '../Pages/Coordinator/StudentEvaluation/QuestionBanks/ViewQuestionBank'
+import CoordinatorStudentTransfer from '../Pages/Coordinator/StudentEvaluation/StudentTransfer/StudentTransfer'
+import ViewCoordinatorStudentTransfer from '../Pages/Coordinator/StudentEvaluation/StudentTransfer/ViewStudentTransfer'
+import CoordinatorSyllabus from '../Pages/Coordinator/Syllabus/Syllabus'
 import { isLiveApiEnabled } from '../services/api/tokenStore'
 import EscalationList from '../Pages/Coordinator/EscalationManagement/EscalationList'
 import AddEscalation from '../Pages/Coordinator/EscalationManagement/AddEscalation'
@@ -125,12 +132,15 @@ const CoordinatorRoutes = () => {
             <Route path="/coordinator/lesson-plan/my-lesson-plan/group/:teacherName/:subject" element={<LessonPlanGroupDetail />} />
             <Route path="/coordinator/student-allocation" element={<CoordinatorStudentPlacement />} />
             <Route path="/coordinator/student-allocation/allocate/:id" element={<CoordinatorStudentPlacement />} />
+            <Route path="/coordinator/student-allocation/promote" element={<PromoteStudents basePath="/coordinator/student-allocation" />} />
             <Route path="/coordinator/academic/coordinator-grade-bands" element={<CoordinatorGradeBands />} />
-            {PlacementRoutes({
-                basePath: '/coordinator/student-placement',
-                title: 'Section assignment',
-                subtitle: 'Assign enrolled students in your grade band. Roll number is assigned automatically.',
-            })}
+            <Route path="/coordinator/student-evaluation/exam-schedule/create" element={<CreateExaminationTimetable />} />
+            <Route path="/coordinator/student-evaluation/questions-banks" element={<QuestionBanks />} />
+            <Route path="/coordinator/student-evaluation/questions-banks/add" element={<AddQuestionBank />} />
+            <Route path="/coordinator/student-evaluation/questions-banks/view/:id" element={<ViewQuestionBank />} />
+            <Route path="/coordinator/student-evaluation/student-transfer" element={<CoordinatorStudentTransfer />} />
+            <Route path="/coordinator/student-evaluation/student-transfer/view/:id" element={<ViewCoordinatorStudentTransfer />} />
+            <Route path="/coordinator/class/syllabus" element={<CoordinatorSyllabus />} />
             {TaskManagementRoutes({ basePath: '/coordinator' })}
             {StudentStarRatingsRoutes({ basePath: '/coordinator' })}
             <Route path="/coordinator/communication" element={<Navigate to="/coordinator/communication/inbox" replace />} />

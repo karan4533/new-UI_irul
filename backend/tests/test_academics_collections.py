@@ -32,7 +32,19 @@ def _principal_headers(client):
     return _login(client, settings.principal_seed_email, settings.principal_seed_password)
 
 
+def _ensure_campus_class(client, *, name: str, section: str = "A") -> None:
+    """Class timetables only accept classes in the campus catalogue (Admin Class Details)."""
+    admin = _login(client, settings.admin_seed_email, settings.admin_seed_password)
+    existing = client.get("/api/v1/masters/classes", headers=admin)
+    assert existing.status_code == 200, existing.text
+    if name.strip().lower() in {str(row.get("name") or "").strip().lower() for row in existing.json()}:
+        return
+    created = client.post("/api/v1/masters/classes", json={"name": name, "section": section}, headers=admin)
+    assert created.status_code == 201, created.text
+
+
 def test_class_timetables_replace_and_list(client):
+    _ensure_campus_class(client, name="Grade 9")
     headers = _principal_headers(client)
     payload = [
         {
@@ -336,6 +348,9 @@ def test_coordinator_can_replace_timetables(client):
         json={"userId": uid[settings.coordinator_seed_email], "gradeFrom": 1, "gradeTo": 6},
     )
     assert band.status_code == 200, band.text
+    # Timetable rows must use the campus catalogue (classes and subjects).
+    _ensure_campus_class(client, name="Grade 1")
+    _ensure_campus_subject(client, name="English", code="ENG")
 
     headers = _login(client, settings.coordinator_seed_email, settings.coordinator_seed_password)
 
@@ -539,7 +554,9 @@ def test_class_timetable_allocation_and_subject_rules(client):
 
 
 def test_unit_tests_and_deliverables_collections(client):
-    headers = _login(client, TEACHER[0], TEACHER[1])
+    # Storage round trip for the content collections. Teacher writes are limited to the teacher's own
+    # allocated classes (covered in test_academic_access_phase2); this checks the collections themselves.
+    headers = _principal_headers(client)
     for collection, item_id in (
         ("unit-tests", "UT-2001"),
         ("sample-questions", "SQ-2001"),

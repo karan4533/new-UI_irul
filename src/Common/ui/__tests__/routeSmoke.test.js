@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { roleBasedSidebarLinks } from '../../CommonSidebar/Components/sidebarLinks.js'
 
 const sourceRoot = new URL('../../../', import.meta.url)
@@ -11,10 +12,10 @@ const walk = (directory) => readdirSync(directory).flatMap((entry) => {
     return statSync(path).isDirectory() ? walk(path) : [path]
 })
 
-const routeFiles = walk(join(sourceRoot.pathname.slice(1), 'routes'))
+const routeFiles = walk(join(fileURLToPath(sourceRoot), 'routes'))
     .filter((path) => /Routes?\.(jsx?|tsx?)$/i.test(path))
 
-const sharedRouteFiles = walk(join(sourceRoot.pathname.slice(1), 'Common'))
+const sharedRouteFiles = walk(join(fileURLToPath(sourceRoot), 'Common'))
     .filter((path) => /Routes?\.(jsx?|tsx?)$/i.test(path))
 
 const routePatterns = [...routeFiles, ...sharedRouteFiles].flatMap((path) => {
@@ -27,8 +28,8 @@ const routePatterns = [...routeFiles, ...sharedRouteFiles].flatMap((path) => {
 })
 
 const portalConfigPatterns = [
-    join(sourceRoot.pathname.slice(1), 'Pages', 'Student', 'StudentDeliverables', 'studentDeliverablesConfig.js'),
-    join(sourceRoot.pathname.slice(1), 'Pages', 'Parent', 'parentPortalConfig.js'),
+    join(fileURLToPath(sourceRoot), 'Pages', 'Student', 'StudentDeliverables', 'studentDeliverablesConfig.js'),
+    join(fileURLToPath(sourceRoot), 'Pages', 'Parent', 'parentPortalConfig.js'),
 ].flatMap((path) => [...readFileSync(path, 'utf8').matchAll(/["'](\/[^"']+)["']/g)].map((match) => match[1]))
 
 routePatterns.push(...portalConfigPatterns)
@@ -52,13 +53,13 @@ const matchesPattern = (destination, pattern) => {
     return new RegExp(`^${expression}$`).test(destination)
 }
 
-test('all 26 role navigation trees expose routed sidebar destinations', () => {
+test('all 27 role navigation trees expose routed sidebar destinations', () => {
     const roles = Object.entries(roleBasedSidebarLinks)
     const distinctRoles = new Set(Object.values(roleBasedSidebarLinks))
     const destinations = roles.flatMap(([role, links]) => flattenDestinations(links).map((destination) => ({ role, destination })))
     const missing = destinations.filter(({ destination }) => !routePatterns.some((pattern) => matchesPattern(destination, pattern)))
 
-    assert.equal(distinctRoles.size, 26)
+    assert.equal(distinctRoles.size, 27)
     assert.ok(destinations.length >= 450)
     assert.deepEqual(missing, [])
 })

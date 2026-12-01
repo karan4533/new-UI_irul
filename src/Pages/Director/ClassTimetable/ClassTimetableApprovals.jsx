@@ -24,7 +24,7 @@ const liveApprovalRows = () => getClassTimetables().map((record) => ({
     ...record,
     classSection: getClassSectionLabel(record),
     academicYear: record.academicYear || '',
-    submittedBy: record.submittedBy || '',
+    submittedBy: record.submittedBy || 'Principal',
     submittedDate: record.submittedDate || '',
     approvalStatus: record.approvalStatus || 'Pending',
     rejectionReason: record.rejectionReason || '',

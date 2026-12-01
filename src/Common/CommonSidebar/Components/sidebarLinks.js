@@ -1632,6 +1632,7 @@ export const teacherSidebarLinks = [
             { icon: ClipboardCheck, title: "Lesson Plan Approval", to: "/teacher/lesson-plan-approval" },
             { icon: UserPlus, title: "Extended Class", to: "/teacher/class/extra-class" },
             { icon: MonitorPlay, title: "Online Class", to: "/teacher/class/online-class" },
+            { icon: BookOpenCheck, title: "Syllabus", to: "/teacher/class/syllabus" },
         ],
     },
     {
@@ -1644,6 +1645,7 @@ export const teacherSidebarLinks = [
             { icon: FileText, title: "CA / PCA", to: "/teacher/unit-tests" },
             { icon: CalendarCheck, title: "Exam", to: "/teacher/student-evaluation/exam" },
             { icon: CircleHelp, title: "Question Bank", to: "/teacher/student-deliverables/sample-questions" },
+            { icon: CircleHelp, title: "Question Banks", to: "/teacher/student-evaluation/questions-banks" },
             { icon: ClipboardPen, title: "Mark Entry", to: "/teacher/student-evaluation/mark-entry" },
             { icon: FileText, title: "Report Card", to: "/teacher/student-evaluation/report-cards" },
             { icon: BarChart3, title: "Result Summary", to: "/teacher/student-evaluation/result-summary" },
@@ -1752,6 +1754,7 @@ export const coordinatorSidebarLinks = [
             { icon: ClipboardCheck, title: "Lesson Plan Approval", to: "/coordinator/lesson-plan-approval" },
             { icon: UserPlus, title: "Extended Class", to: "/coordinator/class/extra-class" },
             { icon: MonitorPlay, title: "Online Class", to: "/coordinator/class/online-class" },
+            { icon: BookOpenCheck, title: "Syllabus", to: "/coordinator/class/syllabus" },
         ],
     },
     {
@@ -1762,10 +1765,12 @@ export const coordinatorSidebarLinks = [
         subLinks: [
             { icon: GraduationCap, title: "Students List", to: "/coordinator/user-management/students-list" },
             { icon: UserPlus, title: "Student Placement", to: "/coordinator/student-allocation" },
-            { icon: UserPlus, title: "Section assignment", to: "/coordinator/student-placement" },
+            { icon: UserPlus, title: "Promote Students", to: "/coordinator/student-allocation/promote" },
             { icon: FileText, title: "CA / PCA", to: "/coordinator/unit-tests" },
             { icon: CalendarCheck, title: "Exam", to: "/coordinator/student-evaluation/exam" },
             { icon: CircleHelp, title: "Question Bank", to: "/coordinator/student-deliverables/sample-questions" },
+            { icon: CircleHelp, title: "Question Banks", to: "/coordinator/student-evaluation/questions-banks" },
+            { icon: UsersRound, title: "Student Transfer", to: "/coordinator/student-evaluation/student-transfer" },
             { icon: ClipboardPen, title: "Mark Entry", to: "/coordinator/student-evaluation/mark-entry" },
             { icon: CheckCircle2, title: "Marks Verification", to: "/coordinator/student-evaluation/mark-entry-approval" },
             { icon: FileText, title: "Report Card", to: "/coordinator/student-evaluation/report-cards" },
@@ -2886,6 +2891,7 @@ export const directorSidebarLinks = [
         icon: CalendarCheck,
         subLinks: [
             { icon: CalendarCheck, title: "Exam Timetable", to: "/director/examination-approvals" },
+            { icon: CalendarCheck, title: "Class Timetable", to: "/director/class-timetable-approvals" },
             { icon: UserPlus, title: "Section assignment", to: "/director/student-allocation" },
             { icon: Users, title: "Coordinator grade bands", to: "/director/academic/coordinator-grade-bands" },
         ],

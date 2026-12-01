@@ -1,4 +1,11 @@
 import {
+    getAssignments,
+    getClasses,
+    getSections,
+    getSubjects,
+} from '../../../Common/RBAC/academicsCatalogData'
+import { liveArray } from '../../../Common/RBAC/liveArray'
+import {
     canUseAcademicsApi,
     listAcademicsCollectionApi,
     replaceAcademicsCollectionApi,
@@ -25,12 +32,29 @@ export const CREATE_ROUTE = '/principal/create-class-timetable'
 
 export const APPROVAL_STATUSES = ['Pending', 'Approved', 'Denied']
 
-export const GRADES = ['Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12']
-export const SECTIONS = ['A', 'B', 'C']
 export const TERMS = ['Term 1', 'Term 2']
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-export const SUBJECTS = ['English', 'Mathematics', 'Science', 'Social Science', 'Hindi', 'Computer Science', 'Physical Education']
-export const TEACHERS = ['Mr. Ravi Kumar', 'Ms. Anitha Verma', 'Dr. Suresh Menon', 'Mr. Karthik Selvan', 'Mrs. Priya Nair']
+
+// Demo-only fallbacks. In live mode every option list follows the school's own catalogue
+// (Admin Class Details, subjects, and the teacher-to-class assignments).
+const DEMO_GRADES = ['Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12']
+const DEMO_SECTIONS = ['A', 'B', 'C']
+const DEMO_SUBJECTS = ['English', 'Mathematics', 'Science', 'Social Science', 'Hindi', 'Computer Science', 'Physical Education']
+const DEMO_TEACHERS = ['Mr. Ravi Kumar', 'Ms. Anitha Verma', 'Dr. Suresh Menon', 'Mr. Karthik Selvan', 'Mrs. Priya Nair']
+
+const liveTeacherNames = () => {
+    const names = new Set()
+    getAssignments().forEach((item) => {
+        const name = String(item?.teacherName || '').trim()
+        if (name) names.add(name)
+    })
+    return [...names].sort((a, b) => a.localeCompare(b))
+}
+
+export const GRADES = liveArray(() => (canUseAcademicsApi() ? getClasses() : DEMO_GRADES))
+export const SECTIONS = liveArray(() => (canUseAcademicsApi() ? getSections() : DEMO_SECTIONS))
+export const SUBJECTS = liveArray(() => (canUseAcademicsApi() ? getSubjects() : DEMO_SUBJECTS))
+export const TEACHERS = liveArray(() => (canUseAcademicsApi() ? liveTeacherNames() : DEMO_TEACHERS))
 
 export const approvalStatusColor = {
     Approved: 'text-[#4CAF50] border-[#4CAF5033] bg-[#4CAF5014]',
@@ -199,6 +223,14 @@ export const addClassTimetable = (payload) => {
     }
     saveClassTimetables([record, ...getClassTimetables()])
     return record
+}
+
+/** Removes one class timetable (live: whole-list replace of the class-timetables collection). */
+export const deleteClassTimetable = (id) => {
+    const current = getClassTimetables()
+    if (!current.some((item) => item.id === id)) return false
+    saveClassTimetables(current.filter((item) => item.id !== id))
+    return true
 }
 
 export const buildClassGridFromTimelines = (timelines = []) => {

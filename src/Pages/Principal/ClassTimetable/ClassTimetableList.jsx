@@ -12,6 +12,7 @@ import EditClassTimetableModal from './Components/EditClassTimetableModal'
 import {
     CREATE_ROUTE,
     approvalStatusColor,
+    deleteClassTimetable,
     getClassSectionLabel,
     decideTimetableChangeRequest,
     getClassTimetables,
@@ -27,6 +28,7 @@ const ClassTimetableList = () => {
     const [rejectReason, setRejectReason] = useState('')
     const [editRequestModal, setEditRequestModal] = useState(false)
     const [deleteRequestModal, setDeleteRequestModal] = useState(false)
+    const [pendingDeleteId, setPendingDeleteId] = useState(null)
     const [exportModal, setExportModal] = useState(false)
     const [selectedRecord, setSelectedRecord] = useState(null)
     const [recordToEdit, setRecordToEdit] = useState(null)
@@ -45,6 +47,14 @@ const ClassTimetableList = () => {
         setChanges(getTimetableChangeRequests())
         setRecords(getClassTimetables())
         setRejectReason('')
+    }
+
+    const confirmDelete = () => {
+        if (!canDelete || !pendingDeleteId) return
+        deleteClassTimetable(pendingDeleteId)
+        setPendingDeleteId(null)
+        setDeleteRequestModal(false)
+        setRecords(getClassTimetables())
     }
 
     const filteredRecords = useMemo(() => {
@@ -211,7 +221,10 @@ const ClassTimetableList = () => {
                                                 {canDelete && (
                                                     <button
                                                         type='button'
-                                                        onClick={() => setDeleteRequestModal(true)}
+                                                        onClick={() => {
+                                                            setPendingDeleteId(record.id)
+                                                            setDeleteRequestModal(true)
+                                                        }}
                                                         className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'
                                                     >
                                                         Delete
@@ -242,7 +255,16 @@ const ClassTimetableList = () => {
             </div>
 
             <EditRequestModal editRequestModal={editRequestModal} setEditRequestModal={setEditRequestModal} />
-            {canDelete && <DeleteRequestModal deleteRequestModal={deleteRequestModal} setDeleteRequestModal={setDeleteRequestModal} />}
+            {canDelete && (
+                <DeleteRequestModal
+                    deleteRequestModal={deleteRequestModal}
+                    setDeleteRequestModal={(open) => {
+                        setDeleteRequestModal(open)
+                        if (!open) setPendingDeleteId(null)
+                    }}
+                    onConfirm={confirmDelete}
+                />
+            )}
             <ExportModal exportModal={exportModal} setExportModal={setExportModal} />
             <ClassTimeTableModal
                 open={Boolean(selectedRecord)}

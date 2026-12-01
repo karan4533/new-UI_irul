@@ -12,6 +12,7 @@ import EnterpriseRecognitionPage from '../Common/Recognition/EnterpriseRecogniti
 import { TaskManagementRoutes } from '../Common/TaskManagement/TaskManagementRoutes'
 import AddRatings from '../Pages/Director/StarRatings/AddRatings'
 import ExamApprovals from '../Pages/Director/ExamApprovals/ExamApprovals'
+import ClassTimetableApprovals from '../Pages/Director/ClassTimetable/ClassTimetableApprovals'
 import StudentDatabaseList from '../Pages/Director/UserManagement/StudentDatabase/StudentsList'
 import ViewStudentDatabase from '../Pages/Director/UserManagement/StudentDatabase/ViewStudent'
 import EmployeeDatabaseList from '../Pages/Director/UserManagement/EmployeeDatabase/EmployeesList'
@@ -70,7 +71,7 @@ const DirectorRoutes = () => {
             <Route path="/director/star-ratings/add-ratings" element={<AddRatings />} />
             <Route path="/director/star-ratings-list" element={<Navigate to="/director/star-ratings/star-of-month" replace />} />
             <Route path="/director/examination-approvals" element={<ExamApprovals />} />
-            <Route path="/director/class-timetable-approvals" element={<Navigate to="/director/examination-approvals" replace />} />
+            <Route path="/director/class-timetable-approvals" element={<ClassTimetableApprovals />} />
             <Route path="/director/user-management/student-database" element={<StudentDatabaseList />} />
             <Route path="/director/user-management/student-database/view/:id" element={<ViewStudentDatabase />} />
             <Route path="/director/user-management/employee-database" element={<EmployeeDatabaseList />} />
