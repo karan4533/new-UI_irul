@@ -11,11 +11,14 @@ import pdf_icon from '../../../../assets/images/pdf-icon.png'
 import { getQuestionBanks, EXAM_TYPES, SUBJECTS, CLASSES, SECTIONS } from './questionBanksData'
 import { useAuth } from '../../../../context/AuthContext'
 import { canRoleDelete } from '../../../../Common/RBAC/actionPermissions'
+import { useAcademicsLiveCollection } from '../../../../services/api/useAcademicsLiveCollection'
+import AcademicsLiveNotice from '../../Components/AcademicsLiveNotice'
 
 const QuestionBanks = () => {
     const { role } = useAuth()
     const canDelete = canRoleDelete(role)
     const location = useLocation()
+    const { live, loading, error, version: liveVersion } = useAcademicsLiveCollection('question-banks', location.key)
     const [records, setRecords] = useState(() => getQuestionBanks())
     const [fromDate, setFromDate] = useState(new Date())
     const [toDate, setToDate] = useState(new Date())
@@ -25,10 +28,11 @@ const QuestionBanks = () => {
 
     useEffect(() => {
         setRecords(getQuestionBanks())
-    }, [location.pathname])
+    }, [location.pathname, liveVersion])
 
     return (
         <section>
+            <AcademicsLiveNotice live={live} loading={loading} error={error} label='Question banks' endpoint='GET /api/v1/academics/question-banks' />
             <div className='bg-white rounded-2xl shadow-md p-4'>
                 <div className='flex justify-between md:items-center sm:items-stretch md:flex-row sm:flex-col flex-col gap-y-4'>
                     <button type='button' className='bg-[#515DEF] text-white uppercase text-sm px-6 py-1.5 border border-[#515DEF] rounded-lg hover:opacity-90 transition-all duration-200 cursor-pointer'>

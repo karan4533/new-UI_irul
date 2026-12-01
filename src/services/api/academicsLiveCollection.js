@@ -12,6 +12,19 @@ import {
 
 const stores = new Map()
 
+/** Fired when a collection's in-memory rows change outside a normal hydrate (e.g. a failed save rolled back). */
+export const ACADEMICS_COLLECTION_UPDATED_EVENT = 'schoolerp-academics-collection-updated'
+
+function notifyCollectionUpdated(collection) {
+  try {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(ACADEMICS_COLLECTION_UPDATED_EVENT, { detail: { collection } }))
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
 function stateFor(collection) {
   if (!stores.has(collection)) {
     stores.set(collection, {
@@ -72,13 +85,17 @@ export function writeAcademicsCollection(collection, rows) {
   const list = (Array.isArray(rows) ? rows : []).map(stripAcademicsMeta)
   if (!canUseAcademicsApi()) return Promise.resolve({ success: false, error: 'Live academics API is disabled.' })
   const state = stateFor(collection)
+  const previous = Array.isArray(state.rows) ? state.rows : []
   state.rows = list
   state.status = 'ready'
   return replaceAcademicsCollectionApi(collection, list)
     .then(() => ({ success: true, data: list }))
     .catch((err) => {
+      // The server still has the previous list: roll back so the screen does not show unsaved rows.
+      state.rows = previous
       state.error = err?.message || `Could not save ${collection}.`
-      return { success: false, error: state.error, data: list }
+      notifyCollectionUpdated(collection)
+      return { success: false, error: state.error, data: previous }
     })
 }
 

@@ -1,4 +1,7 @@
 import { CLASSES, SECTIONS, SUBJECTS } from '../AssignedClass/assignedClassData'
+import { isLiveApiEnabled } from '../../../services/api/tokenStore.js'
+import { examPayloadFromSchedule, subjectsFromTimelines } from './examScheduleMapping.js'
+import { createExam, listExams, submitExam } from '../../../services/api/examsApiService.js'
 
 export const APPROVAL_STATUSES = ['Approved', 'Pending', 'Rejected']
 
@@ -8,9 +11,10 @@ export const approvalBadgeColor = {
     Approved: 'bg-[#4CAF5033] text-[#4CAF50]',
     Pending: 'bg-[#FF980033] text-[#FF9800]',
     Rejected: 'bg-[#FF000033] text-[#FF0000]',
+    Denied: 'bg-[#FF000033] text-[#FF0000]',
 }
 
-const STORAGE_KEY = 'teacher-exam-schedules'
+const STORAGE_KEY = 'coordinator-exam-schedules'
 
 const SUBJECT_COLOR_PALETTE = [
     'bg-emerald-50 text-emerald-700',
@@ -205,11 +209,33 @@ const DEFAULT_EXAM_SCHEDULE_LIST = [
     },
 ].map(withTimetable)
 
+const isLive = () => isLiveApiEnabled()
+
+export const mapLiveExam = (exam = {}) => withTimetable({
+    ...exam,
+    classLabel: exam.classSection || exam.classLabel || exam.className || '',
+    teacherName: exam.teacherName || exam.submittedBy || '',
+    subjects: Array.isArray(exam.subjects) && exam.subjects.length
+        ? exam.subjects
+        : subjectsFromTimelines(exam.timelines),
+})
+
+/** Live-only: GET /api/v1/exams → schedule rows (empty until API returns; never seeded). */
+export const listLiveExamSchedules = async () => {
+    const res = await listExams()
+    if (!res.success) {
+        return { success: false, error: typeof res.error === 'string' ? res.error : 'Failed to load exam schedules.', data: [] }
+    }
+    return { success: true, data: (Array.isArray(res.data) ? res.data : []).map(mapLiveExam) }
+}
+
 export const saveExamSchedules = (schedules) => {
+    if (isLive()) return
     localStorage.setItem(STORAGE_KEY, JSON.stringify(schedules))
 }
 
 export const getExamSchedules = () => {
+    if (isLive()) return [] // live list comes from listLiveExamSchedules()
     try {
         const stored = localStorage.getItem(STORAGE_KEY)
         if (stored) {
@@ -226,7 +252,23 @@ export const getExamSchedules = () => {
     return seeded
 }
 
-export const addExamSchedule = (payload = {}) => {
+/** Live: create the exam, then submit it for Director approval (returns a promise). Mock: localStorage record. */
+export const addExamSchedule = (payload) => {
+    if (isLive()) {
+        return (async () => {
+            const created = await createExam(examPayloadFromSchedule(payload))
+            if (!created.success) return created
+            const submitted = await submitExam(created.data?.id)
+            if (!submitted.success) {
+                return {
+                    success: false,
+                    error: `Saved as a draft, but submitting for approval failed: ${submitted.error || 'unknown error'}`,
+                    data: created.data,
+                }
+            }
+            return created
+        })()
+    }
     const list = getExamSchedules()
     const maxId = list.reduce((max, item) => {
         const num = parseInt(String(item.examId).replace('EXM-', ''), 10)
@@ -234,25 +276,25 @@ export const addExamSchedule = (payload = {}) => {
     }, 1000)
     const id = `EXM-${maxId + 1}`
 
-    const subjects = (payload.subjects || []).map(({ subject, examDate, startTime, endTime, day, duration }) => ({
-        subject: subject || '',
-        examDate: examDate || '',
-        startTime: startTime || '',
-        endTime: endTime || '',
-        day: day || '',
-        duration: duration || '',
+    const subjects = payload.subjects.map(({ subject, examDate, startTime, endTime, day, duration }) => ({
+        subject,
+        examDate,
+        startTime,
+        endTime,
+        day,
+        duration,
     }))
 
     const record = withTimetable({
         id,
         examId: id,
-        examName: payload.examName || 'Assessment',
-        className: payload.className || '',
-        section: payload.section || '',
-        classLabel: `${payload.className || ''} - ${payload.section || ''}`,
-        startDate: payload.examDate || payload.startDate || '',
-        endDate: payload.endDate || '',
-        teacherName: payload.teacherName || '',
+        examName: payload.examName,
+        className: payload.className,
+        section: payload.section,
+        classLabel: `${payload.className} - ${payload.section}`,
+        startDate: payload.examDate,
+        endDate: payload.endDate,
+        teacherName: payload.teacherName,
         submittedDate: formatDate(new Date()),
         approvalStatus: 'Pending',
         subjects,
@@ -266,4 +308,5 @@ export const addExamSchedule = (payload = {}) => {
 export const getExamScheduleById = (id) =>
     getExamSchedules().find((item) => item.id === id) ?? null
 
+export { examPayloadFromSchedule, subjectsFromTimelines }
 export { CLASSES, SECTIONS, SUBJECTS }

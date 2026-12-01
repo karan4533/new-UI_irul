@@ -1,9 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import DatePicker from 'react-datepicker'
 import 'react-datepicker/dist/react-datepicker.css'
 import { Calendar, ChevronLeft, ChevronRight, Download, Eye, Plus, EllipsisIcon } from 'lucide-react'
-import EditRequestModal from '../../../Common/CommonComponents/EditRequestModal'
 import DeleteRequestModal from '../../../Common/CommonComponents/DeleteRequestModal'
 import ExportModal from '../../../Common/CommonComponents/ExportModal'
 import TimeTableModal from './Components/TimeTableModal'
@@ -16,23 +15,26 @@ import {
     examStatusColor,
     getClassSectionLabel,
     getExamTimetables,
+    hydrateExamTimetablesFromApi,
 } from './examinationTimetableData'
 import { EXAM_TIMETABLE_UPDATED_EVENT } from '../../../Common/ExaminationTimetable/examinationTimetableShared'
 import { isLiveApiEnabled } from '../../../services/api/tokenStore'
-import { listExams } from '../../../services/api/examsApiService'
 import IntegrationNotice from '../../../Common/ui/IntegrationNotice'
 
+// Live: a timetable that was submitted and has not been decided yet cannot be edited (the server rejects it).
+const isAwaitingApproval = (record) =>
+    isLiveApiEnabled() && record.status !== 'Draft' && record.approvalStatus === 'Pending'
 const ExaminationTimetableList = () => {
     const { role } = useAuth()
     const canDelete = canRoleDelete(role)
     const location = useLocation()
+    const navigate = useNavigate()
     const live = isLiveApiEnabled()
     const [records, setRecords] = useState(() => (live ? [] : getExamTimetables()))
     const [listSource, setListSource] = useState(live ? 'syncing' : 'local')
     const [listError, setListError] = useState('')
     const [fromDate, setFromDate] = useState(new Date())
     const [toDate, setToDate] = useState(new Date())
-    const [editRequestModal, setEditRequestModal] = useState(false)
     const [deleteRequestModal, setDeleteRequestModal] = useState(false)
     const [exportModal, setExportModal] = useState(false)
     const [selectedRecord, setSelectedRecord] = useState(null)
@@ -50,14 +52,14 @@ const ExaminationTimetableList = () => {
             }
             setListSource('syncing')
             setListError('')
-            const res = await listExams()
+            const res = await hydrateExamTimetablesFromApi()
             if (!res.success) {
                 setRecords([])
                 setListSource('failed')
                 setListError(typeof res.error === 'string' ? res.error : 'Failed to load exams from the server.')
                 return
             }
-            setRecords(Array.isArray(res.data) ? res.data : [])
+            setRecords(getExamTimetables())
             setListSource('connected')
         }
         refresh()
@@ -248,7 +250,13 @@ const ExaminationTimetableList = () => {
                                                 <button type='button' className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'>
                                                     View
                                                 </button>
-                                                <button type='button' onClick={() => setEditRequestModal(true)} className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer'>
+                                                <button
+                                                    type='button'
+                                                    disabled={isAwaitingApproval(record)}
+                                                    title={isAwaitingApproval(record) ? 'Awaiting approval. It can be edited once it is decided.' : undefined}
+                                                    onClick={() => navigate(`${CREATE_ROUTE}?edit=${encodeURIComponent(record.id)}`)}
+                                                    className='w-full text-left p-2 hover:bg-[#515DEF] hover:text-white rounded cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-inherit'
+                                                >
                                                     Edit
                                                 </button>
                                                 {canDelete && (
@@ -281,7 +289,6 @@ const ExaminationTimetableList = () => {
                 </div>
             </div>
 
-            <EditRequestModal editRequestModal={editRequestModal} setEditRequestModal={setEditRequestModal} />
             {canDelete && <DeleteRequestModal deleteRequestModal={deleteRequestModal} setDeleteRequestModal={setDeleteRequestModal} />}
             <ExportModal exportModal={exportModal} setExportModal={setExportModal} />
             <TimeTableModal

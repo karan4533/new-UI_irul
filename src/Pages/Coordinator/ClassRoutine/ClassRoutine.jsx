@@ -2,19 +2,20 @@ import { useState } from 'react'
 import { Calendar, Users, ShieldCheck } from 'lucide-react'
 import TeacherWeeklyTimetable from './Components/TeacherWeeklyTimetable'
 import TimetableChangePanel from '../../../Common/ClassTimetable/TimetableChangePanel'
-import {
-    COORDINATOR_INFO,
-    COORDINATOR_OWN_SCHEDULE,
-    SUPERVISED_CLASSES_LIST,
-    SUPERVISED_SCHEDULES_BY_CLASS
-} from './classRoutineData'
+import { useCoordinatorRoutine } from './useCoordinatorRoutine'
+
+const EMPTY_CLASS = { id: '', name: '—', classTeacher: '—', room: '—', totalStudents: '—' }
 
 const ClassRoutine = () => {
     const [activeTab, setActiveTab] = useState('my-schedule')
-    const [selectedClassId, setSelectedClassId] = useState('10-A')
+    const [selectedClassId, setSelectedClassId] = useState('')
+    const routine = useCoordinatorRoutine()
+    const { info: COORDINATOR_INFO, classes: SUPERVISED_CLASSES_LIST } = routine
 
-    const currentSupervisedClass = SUPERVISED_CLASSES_LIST.find((c) => c.id === selectedClassId) || SUPERVISED_CLASSES_LIST[0]
-    const currentClassSchedule = SUPERVISED_SCHEDULES_BY_CLASS[selectedClassId] || SUPERVISED_SCHEDULES_BY_CLASS['10-A']
+    const currentSupervisedClass = SUPERVISED_CLASSES_LIST.find((c) => c.id === selectedClassId)
+        || SUPERVISED_CLASSES_LIST[0]
+        || EMPTY_CLASS
+    const currentClassView = routine.scheduleFor(currentSupervisedClass.id || selectedClassId)
 
     return (
         <section className='space-y-6'>
@@ -78,7 +79,7 @@ const ClassRoutine = () => {
                                         type='button'
                                         onClick={() => setSelectedClassId(cls.id)}
                                         className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all ${
-                                            selectedClassId === cls.id
+                                            currentSupervisedClass.id === cls.id
                                                 ? 'bg-[#515DEF] text-white shadow-sm'
                                                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                                         }`}
@@ -102,13 +103,15 @@ const ClassRoutine = () => {
 
             {activeTab === 'my-schedule' ? (
                 <TeacherWeeklyTimetable
-                    schedule={COORDINATOR_OWN_SCHEDULE}
+                    schedule={routine.ownSchedule}
+                    timeSlots={routine.ownTimeSlots}
                     mode='coordinator'
                     coordinatorName={COORDINATOR_INFO.coordinatorName}
                 />
             ) : (
                 <TeacherWeeklyTimetable
-                    schedule={currentClassSchedule}
+                    schedule={currentClassView.schedule}
+                    timeSlots={currentClassView.timeSlots}
                     mode='class'
                     coordinatorName={COORDINATOR_INFO.coordinatorName}
                 />

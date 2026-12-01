@@ -11,6 +11,15 @@ from app.services import academics_collections as svc
 router = APIRouter(prefix="/api/v1/academics", tags=["academics"])
 
 
+@router.get("/exam-hall-duty/teachers")
+def hall_duty_teachers_route(
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permission("academics.read")),
+) -> list[dict]:
+    """Teachers an exam hall duty can be assigned to (names for the coordinator's picker)."""
+    return svc.hall_duty_teachers(db, user)
+
+
 @router.get("/{collection}")
 def list_route(
     collection: str,

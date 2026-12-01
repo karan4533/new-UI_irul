@@ -1,7 +1,12 @@
-import { CLASSES, SECTIONS, SUBJECTS } from '../../AssignedClass/assignedClassData'
-import { SUBMISSIONS_LIST } from './homeFunSubmissionsData'
+import { CLASSES, SECTIONS, SUBJECTS } from '../../AssignedClass/assignedClassData.js'
+import { SUBMISSIONS_LIST } from './homeFunSubmissionsData.js'
+import { getStoredSubmissions } from '../../../Student/StudentDeliverables/studentHomeFunSubmissions.js'
+import { canUseAcademicsApi } from '../../../../services/api/academicsApiService.js'
+import { readAcademicsCollection, writeAcademicsCollection } from '../../../../services/api/academicsLiveCollection.js'
 
-const STORAGE_KEY = 'teacher-home-fun-deliverables'
+const LIVE_COLLECTION = 'home-fun'
+
+const STORAGE_KEY = 'coordinator-home-fun-deliverables'
 
 export const DEFAULT_ROUTE_BASE = '/coordinator/student-deliverables/home-fun'
 
@@ -30,6 +35,9 @@ const parseListDate = (value) => {
 }
 
 export const getHomeFunItems = () => {
+    if (canUseAcademicsApi()) {
+        return readAcademicsCollection(LIVE_COLLECTION) // [] until hydrated
+    }
     try {
         const stored = localStorage.getItem(STORAGE_KEY)
         if (stored) return JSON.parse(stored)
@@ -40,6 +48,10 @@ export const getHomeFunItems = () => {
 }
 
 export const saveHomeFunItems = (items) => {
+    if (canUseAcademicsApi()) {
+        writeAcademicsCollection(LIVE_COLLECTION, items)
+        return
+    }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(items))
 }
 
@@ -52,23 +64,77 @@ export const getHomeFunItemById = (id) =>
 export const getHomeFunSubmissionRecord = (record) => {
     if (!record) return null
 
-    const classSection = `${record.className}-${record.section}`
-    const matched = SUBMISSIONS_LIST.find(
+    const classSection = `${record.className || '10'}-${record.section || 'A'}`
+    const live = canUseAcademicsApi()
+    const matched = live ? null : SUBMISSIONS_LIST.find(
         (item) =>
             item.assignmentId === record.assignmentId
             || item.assignmentTitle === record.assignmentTitle,
-    ) ?? null
+    )
 
-    const emptyDetails = { submitted: [], pending: [], late: [] }
+    const baseDetails = record.studentDetails ?? matched?.studentDetails ?? { submitted: [], pending: [], late: [] }
+    const submittedList = [...(baseDetails.submitted || [])]
+    const pendingList = [...(baseDetails.pending || [])]
+    const lateList = [...(baseDetails.late || [])]
+
+    // Merge live stored student submissions
+    const stored = (live ? [] : getStoredSubmissions()).filter(
+        (sub) => (record.assignmentId && sub.assignmentId === record.assignmentId) ||
+                 (record.assignmentTitle && sub.assignmentTitle === record.assignmentTitle)
+    )
+
+    stored.forEach((sub) => {
+        const studentId = sub.studentId
+        const isLate = Boolean(sub.isLate)
+        const targetList = isLate ? lateList : submittedList
+
+        const existingIdx = targetList.findIndex((s) => s.id === studentId)
+        const submissionObj = {
+            id: studentId,
+            name: sub.studentName || 'Aarav Sharma',
+            rollNumber: sub.rollNumber || '10-A-01',
+            admissionNumber: sub.admissionNumber || 'ADM-2024-1042',
+            profile: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&q=80',
+            email: 'aarav.sharma@schoolerp.edu',
+            submittedAt: sub.submittedAt || 'Today',
+            isLate,
+            status: sub.status || (isLate ? 'Late' : 'Submitted'),
+            grade: sub.grade || null,
+            marks: sub.marks || null,
+            feedback: sub.feedback || null,
+            submission: {
+                fileName: sub.fileName || 'Assignment-Submission.pdf',
+                fileSize: sub.fileSize || '850 KB',
+                additionalNote: sub.additionalNote || '',
+            },
+        }
+
+        if (existingIdx !== -1) {
+            targetList[existingIdx] = submissionObj
+        } else {
+            targetList.push(submissionObj)
+            const pIdx = pendingList.findIndex((s) => s.id === studentId)
+            if (pIdx !== -1) pendingList.splice(pIdx, 1)
+        }
+    })
+
+    const submittedCount = submittedList.length
+    const lateCount = lateList.length
+    const pendingCount = pendingList.length
+    const totalStudents = record.totalStudents ?? matched?.totalStudents ?? Math.max(submittedCount + lateCount + pendingCount, 1)
 
     return {
         ...record,
         classSection,
-        totalStudents: record.totalStudents ?? matched?.totalStudents ?? 0,
-        submittedStudents: record.submittedStudents ?? matched?.submittedStudents ?? 0,
-        pendingStudents: record.pendingStudents ?? matched?.pendingStudents ?? 0,
-        lateSubmissions: record.lateSubmissions ?? matched?.lateSubmissions ?? 0,
-        studentDetails: record.studentDetails ?? matched?.studentDetails ?? emptyDetails,
+        totalStudents,
+        submittedStudents: submittedCount,
+        pendingStudents: pendingCount,
+        lateSubmissions: lateCount,
+        studentDetails: {
+            submitted: submittedList,
+            pending: pendingList,
+            late: lateList,
+        },
     }
 }
 

@@ -1,8 +1,12 @@
-import React, { useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import StarRatingInput from './Components/StarRatingInput'
 import {
-    ACADEMIC_YEAR_MONTHS,
+    addSomRating,
+    getDefaultSomMonth,
+    getStaffMonthOptions,
+    hydrateStaffRatingsFromApi,
+    hydrateStaffRosterFromApi,
     EMPLOYEE_TYPE_OPTIONS,
     RATING_CATEGORY,
     getEmployeesByType,
@@ -18,9 +22,26 @@ const AddRatings = () => {
     const navigate = useNavigate()
     const [employeeType, setEmployeeType] = useState('teacher')
     const [selectedEmployeeId, setSelectedEmployeeId] = useState('')
-    const [month, setMonth] = useState(ACADEMIC_YEAR_MONTHS[0])
+    const [month, setMonth] = useState(() => getDefaultSomMonth())
     const [rating, setRating] = useState(0)
     const [description, setDescription] = useState('')
+    const [, setRevision] = useState(0)
+    const [saving, setSaving] = useState(false)
+    const [error, setError] = useState('')
+
+    const monthOptions = useMemo(() => getStaffMonthOptions(), [])
+
+    useEffect(() => {
+        let cancelled = false
+        const refresh = () => {
+            if (!cancelled) setRevision((value) => value + 1)
+        }
+        Promise.all([hydrateStaffRosterFromApi({ force: true }), hydrateStaffRatingsFromApi({ force: true }).catch(() => null)])
+            .finally(refresh)
+        return () => {
+            cancelled = true
+        }
+    }, [])
 
     const employeeOptions = getEmployeesByType(employeeType)
     const selectedEmployee = employeeOptions.find((emp) => emp.id === selectedEmployeeId)
@@ -30,8 +51,26 @@ const AddRatings = () => {
         setSelectedEmployeeId('')
     }
 
-    const handleSave = () => {
-        navigate('/director/star-ratings/star-of-month')
+    const handleSave = async () => {
+        if (!selectedEmployee || rating < 1 || saving) return
+        setSaving(true)
+        setError('')
+        try {
+            await addSomRating({
+                month,
+                employeeType,
+                employeeId: selectedEmployee.id,
+                employeeName: selectedEmployee.name,
+                department: selectedEmployee.department,
+                rating,
+                description,
+            })
+            navigate('/director/star-ratings/star-of-month')
+        } catch (err) {
+            setError(err?.message || 'Could not save the star rating. Please try again.')
+        } finally {
+            setSaving(false)
+        }
     }
 
     return (
@@ -67,7 +106,7 @@ const AddRatings = () => {
                             onChange={(e) => setMonth(e.target.value)}
                             className={selectClass}
                         >
-                            {ACADEMIC_YEAR_MONTHS.map((item) => (
+                            {monthOptions.map((item) => (
                                 <option key={item} value={item}>{item}</option>
                             ))}
                         </select>
@@ -116,6 +155,8 @@ const AddRatings = () => {
                 </div>
             </div>
 
+            {error && <p className='text-sm text-red-600 mt-4'>{error}</p>}
+
             <div className='flex sm:justify-end justify-center gap-x-4 mt-6'>
                 <button
                     type='button'
@@ -127,7 +168,8 @@ const AddRatings = () => {
                 <button
                     type='button'
                     onClick={handleSave}
-                    className='bg-[#515DEF] text-white text-sm text-center px-12 py-2 rounded-md border border-[#515DEF] hover:opacity-90 transition-all duration-200 cursor-pointer md:w-auto w-full'
+                    disabled={!selectedEmployee || rating < 1 || saving}
+                    className='bg-[#515DEF] text-white text-sm text-center px-12 py-2 rounded-md border border-[#515DEF] hover:opacity-90 transition-all duration-200 cursor-pointer md:w-auto w-full disabled:opacity-50 disabled:cursor-not-allowed'
                 >
                     Save Changes
                 </button>

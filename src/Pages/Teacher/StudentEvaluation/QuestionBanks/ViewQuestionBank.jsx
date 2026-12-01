@@ -1,8 +1,9 @@
 import React from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Download } from 'lucide-react'
 import pdf_icon from '../../../../assets/images/pdf-icon.png'
 import { getQuestionBankById } from './questionBanksData'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useAcademicsLiveCollection } from '../../../../services/api/useAcademicsLiveCollection'
 
 const Section = ({ title, children }) => (
     <div className='bg-white rounded-2xl shadow-md p-4'>
@@ -21,7 +22,17 @@ const Field = ({ label, value }) => (
 const ViewQuestionBank = () => {
     const { id } = useParams()
     const navigate = useNavigate()
+    const location = useLocation()
+    const { loading } = useAcademicsLiveCollection('question-banks', location.key)
     const record = getQuestionBankById(id)
+
+    if (!record) {
+        return (
+            <section className='space-y-6'>
+                <p className='text-sm text-[#667085]'>{loading ? 'Loading question bank…' : 'Question bank not found.'}</p>
+            </section>
+        )
+    }
 
     return (
         <section className='space-y-6'>

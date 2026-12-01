@@ -9,6 +9,7 @@ from app.core.database import get_db
 from app.deps import require_permission
 from app.models import User
 from app.services import exams as svc
+from app.services import report_cards
 
 router = APIRouter(prefix="/api/v1", tags=["exams"])
 
@@ -130,7 +131,7 @@ def update_exam_route(
     db: Session = Depends(get_db),
     user: User = Depends(require_permission("exams.write")),
 ) -> dict:
-    """Update exam details and reopen Principal/Director approval."""
+    """Update exam details. Drafts stay drafts; submitted/decided exams reopen approval."""
     return svc.update_exam(
         db,
         user,
@@ -259,3 +260,39 @@ def student_results_route(
     student_id: UUID, db: Session = Depends(get_db), user: User = Depends(require_permission("results.read"))
 ) -> dict:
     return svc.student_results(db, user, student_id)
+
+
+def _codes(value: str | None) -> list[str] | None:
+    return [part for part in (value or "").split(",") if part.strip()] or None
+
+
+@router.get("/report-cards/students/{student_id}")
+def report_card_route(
+    student_id: UUID,
+    academic_year: str | None = Query(default=None, alias="academicYear", max_length=40),
+    exam_types: str | None = Query(default=None, alias="examTypes", max_length=400),
+    term: str | None = Query(default=None, max_length=60),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permission("results.read")),
+) -> dict:
+    """Term report card from published marks: subject totals, grades and overall result."""
+    return report_cards.student_report_card(
+        db, user, student_id, academic_year=academic_year, exam_types=_codes(exam_types), term=term
+    )
+
+
+@router.get("/results/analytics")
+def class_analytics_route(
+    class_name: str = Query(alias="className", min_length=1, max_length=40),
+    section: str | None = Query(default=None, max_length=16),
+    exam_id: UUID | None = Query(default=None, alias="examId"),
+    academic_year: str | None = Query(default=None, alias="academicYear", max_length=40),
+    exam_types: str | None = Query(default=None, alias="examTypes", max_length=400),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permission("results.read")),
+) -> dict:
+    """Grade-wise performance over published marks, scoped to the caller's classes."""
+    return report_cards.class_performance(
+        db, user, class_name=class_name, section=section, exam_id=exam_id,
+        academic_year=academic_year, exam_types=_codes(exam_types),
+    )

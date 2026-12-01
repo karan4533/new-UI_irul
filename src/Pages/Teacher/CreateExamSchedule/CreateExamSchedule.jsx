@@ -19,8 +19,10 @@ import {
 } from './createExamScheduleData'
 import { useAuth } from '../../../context/AuthContext'
 import { canRoleDelete } from '../../../Common/RBAC/actionPermissions'
+import { useLiveCatalogLists } from '../../../Common/RBAC/useLiveCatalogLists'
 
 const CreateExamSchedule = () => {
+    const { classes: catalogClasses } = useLiveCatalogLists({ classes: CLASSES })
     const { role } = useAuth()
     const canDelete = canRoleDelete(role)
     const location = useLocation()
@@ -77,7 +79,7 @@ const CreateExamSchedule = () => {
                         <label htmlFor='class-filter' className='text-base font-medium text-[#808080]'>Class</label>
                         <select id='class-filter' className='text-sm font-normal text-[#808080] border border-[#D9D9D9] rounded-md px-2 py-2 w-full'>
                             <option value=''>All</option>
-                            {CLASSES.map((item) => (
+                            {catalogClasses.map((item) => (
                                 <option key={item} value={item}>Class {item}</option>
                             ))}
                         </select>

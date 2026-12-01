@@ -40,7 +40,31 @@ _BYPASS_ROLES = {
 }
 
 
-_PRE_PRIMARY = re.compile(r"^(pre[\s-]*kg|prekg|nursery|play\s*group|playgroup|lkg|ukg|kg|kindergarten|pre[\s-]*primary)\b", re.I)
+_PRE_PRIMARY = re.compile(
+    r"^(play\s*home|playhome|play\s*group|playgroup|pkg|pre[\s-]*kg|prekg|nursery|"
+    r"l\.?\s*k\.?\s*g|u\.?\s*k\.?\s*g|lkg|ukg|kg|kindergarten|pre[\s-]*primary)\b",
+    re.I,
+)
+
+
+def pre_primary_stage(class_name: str | None) -> str | None:
+    """Canonical pre-primary step: Pre-KG, LKG or UKG. Numbered grades return None."""
+    text = re.sub(r"^(class|grade)\s+", "", str(class_name or "").strip(), flags=re.I)
+    text = re.sub(r"[\s.\-]+", " ", text).strip().lower()
+    if not text:
+        return None
+    if re.match(r"^(lkg|l k g|kg 1|kg1)\b", text):
+        return "LKG"
+    if re.match(r"^(ukg|u k g|kg 2|kg2)\b", text):
+        return "UKG"
+    if _PRE_PRIMARY.match(text):
+        return "Pre-KG"
+    return None
+
+
+def next_pre_primary_class(class_name: str | None) -> str | None:
+    """One step up for pre-primary: Pre-KG → LKG → UKG → Grade 1."""
+    return {"Pre-KG": "LKG", "LKG": "UKG", "UKG": "Grade 1"}.get(pre_primary_stage(class_name) or "")
 
 
 def school_grade(class_name: str | None) -> int | None:
@@ -55,6 +79,9 @@ def parse_grade(class_name: str | None) -> int | None:
     """Extract grade number from names like 'Grade 1', 'I', '1', 'Class 5', 'VI'."""
     text = str(class_name or "").strip()
     if not text:
+        return None
+    # "KG 1" contains a digit but is pre-primary, not Grade 1.
+    if _PRE_PRIMARY.match(text):
         return None
     match = re.search(r"(\d{1,2})", text)
     if match:
@@ -325,26 +352,41 @@ def promote_student(
     if student.placement_status != "placed":
         fail(400, "validation_error", "Place the student in a section before promoting.")
 
-    current_grade = parse_grade(student.class_name)
-    if current_grade is None:
-        fail(400, "validation_error", "Cannot determine current grade for this student.")
-    if current_grade >= 12:
-        fail(400, "validation_error", "Student is already in Grade 12; no further promotion.")
-    if not actor_can_manage_grade(db, actor, current_grade):
-        fail(403, "forbidden", "This student is outside your grade band.")
+    next_pre = next_pre_primary_class(student.class_name)
+    role = role_code_for(db, actor)
+    current_grade = None
+    if next_pre:
+        if role not in _BYPASS_ROLES:
+            fail(
+                403,
+                "forbidden",
+                "Only Principal, Director or Admin can promote a pre-primary student.",
+            )
+    else:
+        current_grade = parse_grade(student.class_name)
+        if current_grade is None:
+            fail(400, "validation_error", "Cannot determine current grade for this student.")
+        if current_grade >= 12:
+            fail(400, "validation_error", "Student is already in Grade 12; no further promotion.")
+        if not actor_can_manage_grade(db, actor, current_grade):
+            fail(403, "forbidden", "This student is outside your grade band.")
 
     section, school_class = _section_load(db, target_section_id, actor.campus_id)
     if school_class.id != target_class_id:
         fail(400, "validation_error", "Section does not belong to the selected class.")
 
-    target_grade = parse_grade(school_class.name)
-    expected = current_grade + 1
-    if target_grade != expected:
-        fail(
-            400,
-            "validation_error",
-            f"Promotion must be to the next grade only (Grade {expected}).",
-        )
+    if next_pre:
+        if school_class.name.strip().lower() != next_pre.lower():
+            fail(400, "validation_error", f"Promotion must be to {next_pre} only.")
+    else:
+        target_grade = parse_grade(school_class.name)
+        expected = current_grade + 1
+        if target_grade != expected:
+            fail(
+                400,
+                "validation_error",
+                f"Promotion must be to the next grade only (Grade {expected}).",
+            )
 
     year = None
     if academic_year_id:
@@ -439,6 +481,28 @@ def promote_options(db: Session, actor: User, student_id: UUID) -> dict:
         fail(404, "not_found", "Student not found.")
     if student.placement_status != "placed":
         fail(400, "validation_error", "Place the student in a section before promoting.")
+
+    next_pre = next_pre_primary_class(student.class_name)
+    if next_pre:
+        if role_code_for(db, actor) not in _BYPASS_ROLES:
+            fail(
+                403,
+                "forbidden",
+                "Only Principal, Director or Admin can promote a pre-primary student.",
+            )
+        options = placement_options(db, actor, next_pre)
+        return {
+            "studentId": str(student.id),
+            "currentClassName": student.class_name,
+            "currentGrade": None,
+            "nextGrade": 1 if next_pre == "Grade 1" else None,
+            "nextClassName": next_pre,
+            "classId": options["classId"],
+            "className": options["className"],
+            "academicYearId": options.get("academicYearId"),
+            "sections": options["sections"],
+            "message": None,
+        }
 
     current_grade = parse_grade(student.class_name)
     if current_grade is None:

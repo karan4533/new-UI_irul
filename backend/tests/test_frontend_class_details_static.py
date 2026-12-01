@@ -9,6 +9,7 @@ from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[2] / "src"
 DETAILS = "Pages/Admin/Class/ClassDetails/"
+SERVICE = "services/api/classDetailsApiService.js"
 
 
 def _read(relative: str) -> str:
@@ -16,7 +17,7 @@ def _read(relative: str) -> str:
 
 
 def test_service_uses_only_masters_routes_and_never_touches_storage():
-    source = _read("services/classDetailsApi.js")
+    source = _read(SERVICE)
     assert "localStorage" not in source and "sessionStorage" not in source
     routes = set(re.findall(r"/masters/[a-z-]+", source))
     assert routes == {
@@ -24,42 +25,40 @@ def test_service_uses_only_masters_routes_and_never_touches_storage():
         "/masters/class-teacher-options",
         "/masters/classes",
         "/masters/sections",
+        "/masters/subjects",
     }
     # edit and deactivate are PATCH, permanent delete is DELETE; nothing else is used
-    assert "method: 'PATCH'" in source and "method: 'DELETE'" in source
-    assert "method: 'PUT'" not in source
+    assert "'PATCH'" in source and "'DELETE'" in source
+    assert "'PUT'" not in source
 
 
 def test_year_filter_goes_to_the_server_and_only_the_active_current_year_list_is_mirrored():
-    source = _read("services/classDetailsApi.js")
-    assert "academic_year_id=${encodeURIComponent(academicYearId)}" in source
-    assert "const filtered = Boolean(academicYearId) || includeInactive" in source
-    mirror_call = source[source.index("if (!filtered) {") :]
-    mirror_call = mirror_call[: mirror_call.index("mirrorApiClassDetails(mirrored)")]
+    source = _read(SERVICE)
+    assert "classParams.academic_year_id = academicYearId" in source
+    assert "if (includeInactive) classParams.include_inactive = 'true'" in source
     # a deactivated class and a class from another year must not reach the other screens' dropdowns
-    assert "record.isActive" in mirror_call and "record.academicYearId === currentYear.id" in mirror_call
-    assert "section.isActive" in mirror_call
+    assert "record.isActive && (!currentYear || record.academicYearId === currentYear.id)" in source
+    assert "section.isActive" in source
 
 
 def test_save_is_year_aware_and_idempotent():
-    source = _read("services/classDetailsApi.js")
-    # the class is looked up by name AND academic year before it is created
-    lookup = source.index("/masters/classes?academic_year_id=${encodeURIComponent(yearId)}&include_inactive=true")
-    assert lookup < source.index("method: 'POST', body: { name, academic_year_id: yearId }")
-    assert "is_active === false" in source  # never adds sections to a deactivated class
+    source = _read(SERVICE)
+    # the class is looked up by academic year (including inactive ones) before it is created
+    lookup = source.index("academic_year_id: yearId,")
+    assert "include_inactive: 'true'" in source[lookup : lookup + 120]
+    assert lookup < source.index("apiSend('POST', '/masters/classes', { name, academic_year_id: yearId })")
+    assert "target.is_active === false" in source  # never adds sections to a deactivated class
     assert "error?.status === 409" in source
     assert "sectionsExisting" in source and "failures" in source
-    # the class is created without a section: each section is saved with its own details
-    assert "body: { name, academic_year_id: yearId }" in source
     # capacity is validated once, before the first request
     assert "parseCapacity" in source and source.index("detailsByName") < lookup
 
 
 def test_flag_defaults_to_the_auth_flag_and_can_turn_the_screen_back_to_local():
-    client = _read("services/apiClient.js")
-    block = client[client.index("export const isApiClassDetailsEnabled") :]
-    block = block[: block.index("export const getAccessToken")]
-    assert "VITE_USE_API_CLASSES" in block and "isApiAuthEnabled()" in block
+    service = _read(SERVICE)
+    assert "isLiveApiEnabled()" in service and "getAccessToken()" in service
+    token_store = _read("services/api/tokenStore.js")
+    assert "isLiveApiEnabled" in token_store
 
 
 def test_mirror_removes_only_api_sourced_classes_and_keeps_local_ones():
@@ -75,7 +74,7 @@ def test_mirror_removes_only_api_sourced_classes_and_keeps_local_ones():
     # teacher, capacity and room now come from the server, not from the browser
     assert "classTeacher: taught?.classTeacherName" in body and "classRoomNumber: roomed?.roomNumber" in body
     assert "splice" not in body
-    assert "if (JSON.stringify(catalog) !== before) saveCatalog(catalog)" in body
+    assert "JSON.stringify(catalog) !== before" in body
     assert "password" not in body.lower()
 
 
@@ -109,7 +108,7 @@ def test_add_page_sends_capacity_room_and_teacher_in_api_mode_and_keeps_local_mo
     assert "saveClassWithSections" in page and "showCapacity={!apiMode}" in page
     assert "useClassTeacherOptions(apiMode)" in page
     assert "saveClassDetails" in page  # local mode is unchanged
-    assert "if (apiMode) return undefined" in page  # no user sync just to fill a teacher picker
+    assert "if (apiMode) return" in page  # no user sync just to fill a teacher picker
     assert "disabled={saving}" in page  # no double submit
     info = _read(DETAILS + "Components/ClassInfo.jsx")
     assert "apiMode ? null : (<>" in info  # class-level teacher, capacity and room are derived in API mode

@@ -20,6 +20,7 @@ import {
     fetchCurrentUser,
 } from '../services/api/authService'
 import { clearAccessToken, getAccessToken, isLiveApiEnabled } from '../services/api/tokenStore'
+import { DEMO_DEV_PASSWORD, isDemoLoginEnabled } from '../services/apiClient'
 
 export const ROLE_HOME_PATHS = Object.freeze({
     [ROLES.SUPER_ADMIN]: '/super-admin/dashboard',
@@ -334,12 +335,29 @@ export const AuthProvider = ({ children }) => {
             }
         }
 
-        // Demo / offline identity resolution (VITE_USE_MOCK !== false)
+        // Offline demo sign-in: development builds or an explicit opt-in only (never in production by default).
+        if (!isDemoLoginEnabled()) {
+            return {
+                success: false,
+                message: 'Sign-in is unavailable: the authentication service is not configured.',
+            }
+        }
+
+        // Demo / offline identity resolution
         const resolvedUser = findUserByIdentifier(identifier)
         if (!resolvedUser) {
             return {
                 success: false,
                 message: 'Authentication failed. No active account matches this Email or Employee ID.',
+            }
+        }
+
+        // The password must match: an account is never opened on identifier alone.
+        const expectedPassword = resolvedUser.password || DEMO_DEV_PASSWORD
+        if (String(password).trim() !== String(expectedPassword)) {
+            return {
+                success: false,
+                message: 'Authentication failed. Check your Email or Employee ID and password.',
             }
         }
 

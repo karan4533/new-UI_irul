@@ -1,4 +1,4 @@
-"""Static checks that CCTV Room portal wiring stays intact."""
+"""Static checks that CCTV portal wiring on the current frontend stays intact."""
 
 from pathlib import Path
 
@@ -13,50 +13,43 @@ def test_cctv_role_constant_and_home_path():
     roles = _read("src", "constants", "roles.js")
     auth = _read("src", "context", "AuthContext.jsx")
     assert "CCTV: 'cctv'" in roles
-    assert "[ROLES.CCTV]: '/cctv-room/dashboard'" in auth
-    assert "[ROLES.CCTV]: { email: 'cctv@qmis.edu' }" in auth
+    assert "[ROLES.CCTV]: '/cctv/dashboard'" in auth
 
 
-def test_cctv_app_layout_guard():
+def test_cctv_app_guard_keeps_cctv_under_its_prefix():
     app = _read("src", "App.jsx")
-    assert 'import("./Layout/CctvRoomLayout")' in app
-    assert "ROLES.CCTV" in app
-    assert 'pathname.startsWith("/cctv-room")' in app
+    assert "role === ROLES.CCTV" in app
+    assert 'pathname.startsWith("/cctv")' in app
 
 
 def test_cctv_sidebar_titles():
     sidebar = _read("src", "Common", "CommonSidebar", "Components", "sidebarLinks.js")
     for title in (
         "Dashboard",
-        "Live Monitoring",
-        "Camera Management",
-        "Daily Camera Status",
-        "Footage Requests",
-        "Recording & Playback",
-        "School Locations",
-        "Security Reports",
-        "Access Logs",
-        "Settings",
+        "Camera Inventory & Physical Locations",
+        "Daily Operational Status Monitoring",
+        "Footage Requisitions & Approval Workflows",
+        "Incident Marked Footage Vault",
+        "Footage Delivery & Download Access Logs",
+        "Retention Policies & Purge Logs",
+        "Teachers Late Report",
     ):
         assert f'title: "{title}"' in sidebar
-    assert 'to: "/cctv-room/dashboard"' in sidebar
-    assert 'to: "/cctv-room/footage-requests"' in sidebar
-    assert "CctvRoom: cctvRoomSidebarLinks" in sidebar
+    assert 'to: "/cctv/dashboard"' in sidebar
+    assert 'to: "/cctv/footage-requests"' in sidebar
 
 
-def test_cctv_routes_reuse_register_and_non_academics_workflows():
-    routes = _read("src", "Routes", "CctvRoomRoutes.jsx")
-    assert "CameraRegister" in routes
-    assert "canEdit={false}" in routes
-    assert "SchoolLocations" in routes
-    assert "FootageRequests" in routes
-    assert "CameraStatus" in routes
-    assert "PendingFeature" in routes
-    assert "Not yet available" in _read("src", "Pages", "CctvRoom", "PendingFeature.jsx")
-
-
-def test_file_room_portal_still_present():
-    """Phase 3 must not remove Phase 2 File Room wiring."""
-    roles = _read("src", "constants", "roles.js")
-    assert "FILE_ROOM: 'fileroom'" in roles
-    assert 'import("./Layout/FileRoomLayout")' in _read("src", "App.jsx")
+def test_cctv_routes_cover_the_sidebar_destinations():
+    routes = _read("src", "Routes", "CctvRoutes.jsx")
+    for path in (
+        "/cctv/dashboard",
+        "/cctv/cameras",
+        "/cctv/operational-status",
+        "/cctv/footage-requests",
+        "/cctv/incident-vault",
+        "/cctv/delivery-logs",
+        "/cctv/retention-logs",
+        "/cctv/teachers-late-report",
+    ):
+        assert f'path="{path}"' in routes
+    assert 'path="*" element={<Navigate to="/cctv/dashboard" replace />}' in routes

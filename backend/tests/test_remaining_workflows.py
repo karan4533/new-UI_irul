@@ -39,6 +39,34 @@ def _hire(client, hr, role, email, code):
     return _login(client, email, "Secure-Pass-99")
 
 
+# Audit roles are refused by HR staffing by design (hr.py / _HR_STAFFING_BLOCKED); Administrator
+# user management is the only path that creates them.
+ADMIN_CREATED_ROLES = {"processauditor", "jointdirectoraudit"}
+
+
+def _admin_create(client, admin, role, email):
+    temporary = "Temp-Pass-99"
+    created = client.post(
+        "/api/v1/admin/users",
+        headers=admin,
+        json={
+            "role": role, "firstName": role, "lastName": "Flow", "email": email, "gender": "Male",
+            "mobileNumber": "9876500009", "city": "Madurai", "qualification": "B.Ed",
+            "password": temporary,
+        },
+    )
+    assert created.status_code == 201, created.text
+    login = client.post("/api/v1/auth/login", json={"email": email, "password": temporary})
+    assert login.status_code == 200, login.text
+    changed = client.post(
+        "/api/v1/auth/change-password",
+        headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+        json={"current_password": temporary, "new_password": "Secure-Pass-99"},
+    )
+    assert changed.status_code == 200, changed.text
+    return _login(client, email, "Secure-Pass-99")
+
+
 def test_driver_sees_only_assigned_vehicle():
     with _client() as client:
         hr = _login(client, "hr@qmis.edu", "hr12345")
@@ -101,15 +129,24 @@ def test_department_roles_persist_their_own_records():
     with _client() as client:
         hr = _login(client, "hr@qmis.edu", "hr12345")
         teacher = _login(client, "teacher@qmis.edu", "teacher123")
+        admin = _login(client, "admin@qmis.edu", "admin123")
         for role, email, code, path, row in cases:
-            headers = _hire(client, hr, role, email, code)
-            saved = client.put(path, headers=headers, json=[row])
+            if role in ADMIN_CREATED_ROLES:
+                headers = _admin_create(client, admin, role, email)
+            else:
+                headers = _hire(client, hr, role, email, code)
+            # Gate collections are item-saved (whole-list PUT is refused by design); others use the list PUT.
+            if path.rsplit("/", 1)[-1].startswith("gate-"):
+                saved = client.put(f"{path}/items/{row['id']}", headers=headers, json=row)
+                denied = client.put(f"{path}/items/{row['id']}", headers=teacher, json=row)
+            else:
+                saved = client.put(path, headers=headers, json=[row])
+                denied = client.put(path, headers=teacher, json=[row])
             assert saved.status_code == 200, (role, saved.text)
             fresh = _login(client, email, "Secure-Pass-99")
             listed = client.get(path, headers=fresh)
             assert listed.status_code == 200, (role, listed.text)
             assert listed.json()[0]["id"] == row["id"]
-            denied = client.put(path, headers=teacher, json=[row])
             assert denied.status_code == 403, (role, denied.text)
 
 

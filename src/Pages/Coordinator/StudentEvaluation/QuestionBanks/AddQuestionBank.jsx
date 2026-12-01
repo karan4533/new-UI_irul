@@ -1,14 +1,23 @@
 import React from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { toast } from 'react-toastify'
 import QuestionBankForm from './Components/QuestionBankForm'
 import { addQuestionBank } from './questionBanksData'
+import { useAcademicsLiveCollection } from '../../../../services/api/useAcademicsLiveCollection'
 
 const AddQuestionBank = () => {
     const navigate = useNavigate()
+    const location = useLocation()
+    // Live: the list must be hydrated before a save, or the whole-list PUT would drop server rows.
+    useAcademicsLiveCollection('question-banks', location.key)
 
     const handleSave = (values) => {
-        addQuestionBank(values)
-        navigate('/coordinator/student-evaluation/questions-banks')
+        try {
+            addQuestionBank(values)
+            navigate('/coordinator/student-evaluation/questions-banks')
+        } catch (err) {
+            toast.error(err.message || 'Could not save the question bank.')
+        }
     }
 
     return (

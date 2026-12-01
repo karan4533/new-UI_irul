@@ -7,6 +7,8 @@ export {
     approvalStatusColor,
     getDirectorExamApprovals,
     getExamTimetableById,
+    getExamTimetables,
+    hydrateExamTimetablesFromApi,
     syncSharedExamsFromLiveRows,
     updateExamApprovalStatus,
     EXAM_TIMETABLE_UPDATED_EVENT,

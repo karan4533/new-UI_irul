@@ -1,5 +1,29 @@
 # Testing report
 
+## Latest run (1 December 2026, afternoon)
+
+| Check | Result |
+|---|---|
+| `pytest` `test_teacher_shared_reads_succeed`, `test_junior_classes_cannot_get_a_student_login`, `test_class_name_grades.py` | 10 passed, 0 failed |
+| Same morning: exam timetable permission, class-name helpers, and the route strings the workflow needs | Teacher create-and-submit and the restored placement and timetable routes passed. `test_no_hardcoded_result_figures_or_demo_class_bypass_remain` still fails on `80.25` in `ResultDetails.jsx`, which this pass did not change |
+| Not run | Full backend suite |
+
+## Earlier run (1 December 2026, morning)
+
+| Check | Result |
+|---|---|
+| Backend `pytest` on `test_academics_collections.py`, `test_timetable_allocation_extended.py`, `test_academic_access_phase2.py`, `test_academic_access_phase3a.py` | 78 passed, 0 failed |
+| `npm test` | 393 passed, 0 failed |
+| `vite build` | Passed after the timetable changes |
+| Archify diagram checks (join-school, exam-cycle) | Both passed all four gates |
+| Not verified | Live signed-in Principal timetable save |
+
+The earlier timetable failures from 30 Nov are fixed. The new `test_owner_can_mark_extra_class_conducted_with_patch` passes.
+
+---
+
+## Earlier run (30 November 2026)
+
 **Updated:** 2026-11-30 (Night — QMIS Academic Module End-to-End Audit)
 **Context:** IRUL UI (`http://localhost:5173`) on QMIS FastAPI (`http://127.0.0.1:8000`) & PostgreSQL `qmis_erp_staging` (Alembic head `0030_communication_groups`, 58 tables). Zero code or DB mutations made during the audit.
 

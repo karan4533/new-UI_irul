@@ -452,3 +452,43 @@ def test_exam_year_label_formats_are_equivalent_for_marks(client):
         201,
     )
     assert ok["academicYear"] == "2026 - 2027"
+
+
+def test_exam_update_keeps_draft_a_draft_and_reopens_submitted(client):
+    principal = _h(client, "principal")
+    _ensure_class_section(client, "Grade 8", "A")
+    body = {
+        "name": "Draft Edit Exam",
+        "examType": "MIDTERM",
+        "className": "Grade 8",
+        "section": "A",
+        "startDate": FUTURE,
+        "endDate": FUTURE_END,
+        "timelines": [
+            {"day": "Monday", "subject": "Maths", "examDate": FUTURE, "startTime": "09:00", "endTime": "11:00"}
+        ],
+    }
+    created = _ok(client.post("/api/v1/exams", headers=principal, json=body), 201)
+    assert created["status"] == "draft"
+
+    # Editing a draft saves the change but does not submit it for approval.
+    edited = _ok(client.put(f"/api/v1/exams/{created['id']}", headers=principal, json={**body, "name": "Renamed Draft"}))
+    assert edited["status"] == "draft" and edited["name"] == "Renamed Draft"
+    assert edited.get("approvalId") is None
+
+    # Submitting is an explicit step; while it awaits a decision it cannot be edited.
+    submitted = _ok(client.post(f"/api/v1/exams/{created['id']}/submit", headers=principal))
+    assert submitted["status"] == "submitted"
+    blocked = client.put(f"/api/v1/exams/{created['id']}", headers=principal, json={**body, "name": "Too Early"})
+    assert blocked.status_code == 409, blocked.text
+
+    # After a decision an edit reopens approval.
+    _ok(
+        client.post(
+            f"/api/v1/approvals/{submitted['approvalId']}/decide",
+            headers=_h(client, "director"),
+            json={"decision": "approve"},
+        )
+    )
+    reopened = _ok(client.put(f"/api/v1/exams/{created['id']}", headers=principal, json={**body, "name": "Renamed Again"}))
+    assert reopened["status"] == "submitted" and reopened["name"] == "Renamed Again"

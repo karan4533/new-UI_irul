@@ -28,7 +28,19 @@ def _login(client, email, password):
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
+def _ensure_campus_class(client, name: str) -> None:
+    """Exams can only target classes in the campus catalogue (Admin Class Details)."""
+    admin = _login(client, settings.admin_seed_email, settings.admin_seed_password)
+    existing = client.get("/api/v1/masters/classes", headers=admin)
+    assert existing.status_code == 200, existing.text
+    if name.lower() in {str(row.get("name") or "").strip().lower() for row in existing.json()}:
+        return
+    created = client.post("/api/v1/masters/classes", json={"name": name, "section": "A"}, headers=admin)
+    assert created.status_code == 201, created.text
+
+
 def test_principal_shared_reads_and_exams_write(client):
+    _ensure_campus_class(client, "Grade 8")
     headers = _login(client, PRINCIPAL[0], PRINCIPAL[1])
 
     me = client.get("/api/v1/auth/me", headers=headers)

@@ -206,6 +206,7 @@ def create_exam(
 ) -> dict:
     if end_date < start_date:
         fail(400, "validation_error", "endDate cannot be before startDate.")
+    _require_class_in_band(db, actor, class_name)
     etype = _get_type(db, actor, code=exam_type)
     if not etype.active:
         fail(400, "validation_error", "Exam type is disabled.")
@@ -276,7 +277,26 @@ def _can_edit_exam(db: Session, actor: User, exam: Exam) -> bool:
     role = role_code_for(db, actor)
     if role in _EXAM_EDIT_ROLES:
         return True
-    return exam.created_by == actor.id
+    return exam.created_by == actor.id and _class_in_actor_band(db, actor, exam.class_name)
+
+
+def _class_in_actor_band(db: Session, actor: User, class_name: str) -> bool:
+    """Coordinators schedule exams only for grades in their band; other exams.write roles are campus-wide."""
+    if role_code_for(db, actor) != "coordinator":
+        return True
+    from app.services.placement import actor_can_manage_grade, parse_grade
+
+    return actor_can_manage_grade(db, actor, parse_grade(class_name))
+
+
+def _require_class_in_band(db: Session, actor: User, class_name: str) -> None:
+    if not _class_in_actor_band(db, actor, class_name):
+        fail(403, "forbidden", "This class is outside your coordinator grade band.")
+
+
+def _require_no_marks(db: Session, exam: Exam) -> None:
+    if db.scalar(select(MarksBatch.id).where(MarksBatch.exam_id == exam.id).limit(1)):
+        fail(409, "locked", "Marks have already been entered for this exam; its timetable can no longer be edited.")
 
 
 def _submit_exam_approval(db: Session, actor: User, exam: Exam) -> dict:
@@ -302,7 +322,9 @@ def submit_exam(db: Session, actor: User, exam_id: UUID) -> dict:
         existing = db.get(ApprovalRequest, exam.approval_id)
         if existing is not None and existing.status == "pending":
             fail(409, "conflict", "Already submitted.")
-        # Prior approve/deny — clear so a fresh chain can open after create/edit.
+        if existing is not None and existing.status == "approved":
+            fail(409, "conflict", "Already approved by the Director. Edit the timetable to change it.")
+        # Prior denial — clear so a fresh chain can open.
         exam.approval_id = None
         db.flush()
     return _submit_exam_approval(db, actor, exam)
@@ -329,6 +351,14 @@ def update_exam(
     exam = _load_exam(db, actor, exam_id)
     if not _can_edit_exam(db, actor, exam):
         fail(403, "forbidden", "You are not allowed to edit this exam.")
+    # A draft stays a draft; a submitted/decided exam reopens approval.
+    was_draft = exam.approval_id is None
+    if not was_draft:
+        current = db.get(ApprovalRequest, exam.approval_id)
+        if current is not None and current.status == "pending":
+            fail(409, "conflict", "This timetable is awaiting approval and can't be edited until it is decided.")
+    _require_class_in_band(db, actor, class_name)
+    _require_no_marks(db, exam)
     etype = _get_type(db, actor, code=exam_type)
     if not etype.active:
         fail(400, "validation_error", "Exam type is disabled.")
@@ -353,8 +383,9 @@ def update_exam(
             section=section if section is not None else ((exam.schedule or {}).get("section") if isinstance(exam.schedule, dict) else None),
             teacher_name=teacher_name if teacher_name is not None else ((exam.schedule or {}).get("teacherName") if isinstance(exam.schedule, dict) else None),
         )
-    # Drop prior approval so save returns the timetable to Pending.
-    exam.approval_id = None
+    if not was_draft:
+        # Drop prior approval so save returns the timetable to Pending.
+        exam.approval_id = None
     db.flush()
     write_audit(
         db,
@@ -365,6 +396,10 @@ def update_exam(
         campus_id=actor.campus_id,
         details=f"{exam.class_name}/{etype.code}",
     )
+    if was_draft:
+        # A draft stays a draft until it is explicitly submitted (POST /exams/{id}/submit).
+        db.commit()
+        return _exam_out(db, exam)
     return _submit_exam_approval(db, actor, exam)
 
 
@@ -1053,7 +1088,8 @@ def _student_owns_self(actor: User, student: Student) -> bool:
     return str(student.student_user_id) == str(actor.id)
 
 
-def student_results(db: Session, actor: User, student_id: UUID) -> dict:
+def load_student_for_results(db: Session, actor: User, student_id: UUID) -> Student:
+    """One student's private results: own child (parent), self (student), or scoped staff."""
     student = db.get(Student, student_id)
     if not student or student.campus_id != actor.campus_id:
         fail(404, "not_found", "Student not found.")
@@ -1068,8 +1104,11 @@ def student_results(db: Session, actor: User, student_id: UUID) -> dict:
         fail(403, "forbidden", "Not allowed to view results.")
     else:
         ensure_staff_can_view_student(db, actor, student, role)
+    return student
 
-    # Exams come from the student's own marks, so earlier classes' results survive promotion.
+
+def student_exams(db: Session, actor: User, student: Student) -> list[Exam]:
+    """Exams the student has marks in, so earlier classes' results survive promotion."""
     exam_ids = set(
         db.scalars(
             select(MarksBatch.exam_id)
@@ -1077,9 +1116,14 @@ def student_results(db: Session, actor: User, student_id: UUID) -> dict:
             .where(MarksBatch.campus_id == actor.campus_id, MarkEntry.student_id == student.id)
         ).all()
     )
-    exams = db.scalars(
+    return list(db.scalars(
         select(Exam).where(Exam.campus_id == actor.campus_id, Exam.id.in_(exam_ids)).order_by(Exam.start_date)
-    ).all() if exam_ids else []
+    ).all()) if exam_ids else []
+
+
+def student_results(db: Session, actor: User, student_id: UUID) -> dict:
+    student = load_student_for_results(db, actor, student_id)
+    exams = student_exams(db, actor, student)
     out_exams = []
     by_type: dict[UUID, list[float]] = {}
     for exam in exams:

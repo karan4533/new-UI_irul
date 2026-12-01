@@ -256,7 +256,9 @@ def marks(w):
     e5, e8 = approved_exam("Grade 5"), approved_exam("Grade 8")
     return {
         "g5": submitted_batch(e5, "Mathematics", "A", [(s["a"], 77), (s["b"], 58)]),
-        "g5_mixed": submitted_batch(e5, "Science", "A", [(s["a"], 70), (s["c"], 66)]),
+        # Chirag sits in Grade 5 section B. A batch can only cover one section, so this batch is
+        # section B and holds only his entry (the out-of-scope student for the coordinator checks).
+        "g5_mixed": submitted_batch(e5, "Science", "B", [(s["c"], 66)]),
         "g8": submitted_batch(e8, "Mathematics", "A", [(s["d"], 91)]),
         "e5": e5, "e8": e8,
     }
@@ -448,3 +450,12 @@ def test_portal_cannot_write_or_reach_hidden_timetables_another_way(w, timetable
         assert w["c"].put("/api/v1/academics/class-timetables", json=[], headers=w["h"][who]).status_code == 403
         assert w["c"].get("/api/v1/academics/not-a-collection", headers=w["h"][who]).status_code == 404
     assert _ids(w, "principal", "class-timetables") == {"TT-5A", "TT-5B", "TT-5", "TT-8A", "TT-MIX"}
+
+
+def test_marks_batch_refuses_a_student_from_another_section(w, marks):
+    """A batch is for one section: a section-A batch with a section-B student is rejected."""
+    body = {"examId": marks["e5"], "subject": "English", "section": "A", "maxMarks": 100,
+            "entries": [{"studentId": w["s"]["c"], "marks": 50}]}
+    refused = w["c"].post("/api/v1/marks-batches", headers=w["h"]["teacher"], json=body)
+    assert refused.status_code == 400, refused.text
+    assert refused.json()["detail"]["code"] == "validation_error"

@@ -1,5 +1,6 @@
 import { CLASSES, SECTIONS } from '../../AssignedClass/assignedClassData'
 import { STUDENTS_LIST } from '../../StudentsList/studentsListData'
+import { isLiveAcademics, readLiveRecords, writeLiveRecords } from '../../../../services/api/academicsLiveRecords.js'
 
 export const TRANSFER_STATUSES = ['Pending', 'Approved', 'Rejected']
 export const TRANSFER_TYPES = ['Internal', 'External']
@@ -11,6 +12,7 @@ export const statusBadgeColor = {
 }
 
 const STORAGE_KEY = 'teacher-student-transfers'
+const LIVE_COLLECTION = 'student-transfers'
 
 const buildTransfer = ({
     transferRequestId,
@@ -39,10 +41,15 @@ const buildTransfer = ({
 const DEFAULT_STUDENT_TRANSFERS = []
 
 export const saveStudentTransfers = (records) => {
+    if (isLiveAcademics()) {
+        writeLiveRecords(LIVE_COLLECTION, records)
+        return
+    }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(records))
 }
 
 export const getStudentTransfers = () => {
+    if (isLiveAcademics()) return readLiveRecords(LIVE_COLLECTION)
     try {
         const stored = localStorage.getItem(STORAGE_KEY)
         if (stored) return JSON.parse(stored)

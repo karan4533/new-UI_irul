@@ -12,11 +12,11 @@ import {
     approvalStatusColor,
     getDirectorExamApprovals,
     getExamTimetableById,
-    syncSharedExamsFromLiveRows,
+    hydrateExamTimetablesFromApi,
     updateExamApprovalStatus,
 } from '../timetableApprovalsData'
 import { isLiveApiEnabled } from '../../../services/api/tokenStore'
-import { decideExamApproval, listExams } from '../../../services/api/examsApiService'
+import { decideExamApproval } from '../../../services/api/examsApiService'
 import { buildExamGridFromTimelines } from '../../../Common/ExaminationTimetable/examinationTimetableShared'
 
 const ExamApprovals = () => {
@@ -36,31 +36,21 @@ const ExamApprovals = () => {
     const loadApprovals = useCallback(async () => {
         setLoading(true)
         try {
-            const shared = getDirectorExamApprovals()
             if (isLiveApiEnabled()) {
-                const res = await listExams()
+                // Live: only submitted exams from /api/v1/exams; no seed or browser-only rows.
+                const res = await hydrateExamTimetablesFromApi()
                 if (res.success) {
-                    const liveRows = (res.data || []).filter((row) => row.approvalStatus !== 'Draft')
-                    syncSharedExamsFromLiveRows(liveRows)
-                    if (liveRows.length === 0) {
-                        setApprovals(shared)
-                        setSourceLabel('Shared Principal↔Director register (live exams empty)')
-                        return
-                    }
-                    // Merge: live wins on id collision; keep Principal shared rows missing from live.
-                    const liveIds = new Set(liveRows.map((row) => String(row.id)))
-                    const extras = shared.filter((row) => !liveIds.has(String(row.id)))
-                    setApprovals([...liveRows, ...extras])
-                    setSourceLabel(
-                        extras.length > 0
-                            ? 'Live /api/v1/exams + shared Principal submissions'
-                            : 'Live /api/v1/exams',
-                    )
+                    const submitted = (res.data || []).filter((row) => row.status === 'Published')
+                    setApprovals(submitted)
+                    setSourceLabel('Live /api/v1/exams')
                     return
                 }
-                toast.error(res.error || 'Unable to load live exam approvals; showing shared register.')
+                setApprovals([])
+                setSourceLabel('Live /api/v1/exams (failed to load)')
+                toast.error(res.error || 'Unable to load live exam approvals.')
+                return
             }
-            setApprovals(shared)
+            setApprovals(getDirectorExamApprovals())
             setSourceLabel('Shared Principal↔Director register')
         } finally {
             setLoading(false)
@@ -108,10 +98,9 @@ const ExamApprovals = () => {
                 await loadApprovals()
                 return
             }
-            if (isLiveApiEnabled() && !entry.approvalId) {
-                toast.warn(
-                    'No backend approvalId on this row (seed/shared-only). Saved to browser storage; re-login will not restore from DB.',
-                )
+            if (isLiveApiEnabled()) {
+                toast.error('This timetable has no approval request on the server, so it cannot be approved here.')
+                return
             }
             const saved = updateExamApprovalStatus(entry.id, 'Approved')
             setApprovals(getDirectorExamApprovals())
@@ -147,10 +136,9 @@ const ExamApprovals = () => {
                 await loadApprovals()
                 return
             }
-            if (isLiveApiEnabled() && !selectedEntry.approvalId) {
-                toast.warn(
-                    'No backend approvalId on this row (seed/shared-only). Denial saved locally only.',
-                )
+            if (isLiveApiEnabled()) {
+                toast.error('This timetable has no approval request on the server, so it cannot be denied here.')
+                return
             }
             updateExamApprovalStatus(selectedEntry.id, 'Denied', reason)
             setApprovals(getDirectorExamApprovals())

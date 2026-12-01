@@ -1,13 +1,26 @@
 import {
+    getAssignments,
+    getClasses,
+    getSections,
+    getSubjects,
+} from '../../../Common/RBAC/academicsCatalogData'
+import { liveArray } from '../../../Common/RBAC/liveArray'
+import {
     canUseAcademicsApi,
     listAcademicsCollectionApi,
     replaceAcademicsCollectionApi,
     stripAcademicsMeta,
 } from '../../../services/api/academicsApiService'
+import {
+    hydrateAcademicsCollection,
+    readAcademicsCollection,
+    writeAcademicsCollection,
+} from '../../../services/api/academicsLiveCollection'
 
 const STORAGE_KEY = 'principal-class-timetables'
 const CHANGE_KEY = 'principal-class-timetable-change-requests'
-const CLASS_TIMETABLES_UPDATED_EVENT = 'schoolerp-class-timetables-updated'
+const CHANGE_COLLECTION = 'class-timetable-change-requests'
+export const CLASS_TIMETABLES_UPDATED_EVENT = 'schoolerp-class-timetables-updated'
 
 let apiMemoryTimetables = null
 let timetableHydrateStatus = 'idle'
@@ -19,12 +32,29 @@ export const CREATE_ROUTE = '/principal/create-class-timetable'
 
 export const APPROVAL_STATUSES = ['Pending', 'Approved', 'Denied']
 
-export const GRADES = ['Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12']
-export const SECTIONS = ['A', 'B', 'C']
 export const TERMS = ['Term 1', 'Term 2']
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-export const SUBJECTS = ['English', 'Mathematics', 'Science', 'Social Science', 'Hindi', 'Computer Science', 'Physical Education']
-export const TEACHERS = ['Mr. Ravi Kumar', 'Ms. Anitha Verma', 'Dr. Suresh Menon', 'Mr. Karthik Selvan', 'Mrs. Priya Nair']
+
+// Demo-only fallbacks. In live mode every option list follows the school's own catalogue
+// (Admin Class Details, subjects, and the teacher-to-class assignments).
+const DEMO_GRADES = ['Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12']
+const DEMO_SECTIONS = ['A', 'B', 'C']
+const DEMO_SUBJECTS = ['English', 'Mathematics', 'Science', 'Social Science', 'Hindi', 'Computer Science', 'Physical Education']
+const DEMO_TEACHERS = ['Mr. Ravi Kumar', 'Ms. Anitha Verma', 'Dr. Suresh Menon', 'Mr. Karthik Selvan', 'Mrs. Priya Nair']
+
+const liveTeacherNames = () => {
+    const names = new Set()
+    getAssignments().forEach((item) => {
+        const name = String(item?.teacherName || '').trim()
+        if (name) names.add(name)
+    })
+    return [...names].sort((a, b) => a.localeCompare(b))
+}
+
+export const GRADES = liveArray(() => (canUseAcademicsApi() ? getClasses() : DEMO_GRADES))
+export const SECTIONS = liveArray(() => (canUseAcademicsApi() ? getSections() : DEMO_SECTIONS))
+export const SUBJECTS = liveArray(() => (canUseAcademicsApi() ? getSubjects() : DEMO_SUBJECTS))
+export const TEACHERS = liveArray(() => (canUseAcademicsApi() ? liveTeacherNames() : DEMO_TEACHERS))
 
 export const approvalStatusColor = {
     Approved: 'text-[#4CAF50] border-[#4CAF5033] bg-[#4CAF5014]',
@@ -113,9 +143,11 @@ export const hydrateClassTimetablesFromApi = async ({ force = false } = {}) => {
             timetableHydrateError = ''
             try {
                 localStorage.removeItem(STORAGE_KEY)
+                localStorage.removeItem(CHANGE_KEY)
             } catch {
                 /* ignore */
             }
+            await hydrateAcademicsCollection(CHANGE_COLLECTION, { force: true })
             emitUpdated()
             return true
         } catch (error) {
@@ -149,18 +181,26 @@ export const getClassTimetables = () => {
     return [...DEFAULT_CLASS_TIMETABLES]
 }
 
+/**
+ * Returns false when the change was refused. In live mode a save is refused until the server list has
+ * loaded: replacing the collection from an empty, unloaded list would wipe every saved timetable.
+ */
 export const saveClassTimetables = (records) => {
     const list = Array.isArray(records) ? records : []
     if (canUseAcademicsApi()) {
+        if (!Array.isArray(apiMemoryTimetables)) return false
+        const previous = apiMemoryTimetables
         apiMemoryTimetables = list
         emitUpdated()
-        // Fire-and-forget persist; callers that need confirmation should await replace separately.
+        // Optimistic update; the server write is not awaited here. If it fails, roll back to what the server had.
         replaceAcademicsCollectionApi('class-timetables', list).catch(() => {
-            /* keep memory; UI can retry */
+            apiMemoryTimetables = previous
+            emitUpdated()
         })
-        return
+        return true
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(list))
+    return true
 }
 
 export const getClassTimetableById = (id) =>
@@ -191,6 +231,13 @@ export const addClassTimetable = (payload) => {
     }
     saveClassTimetables([record, ...getClassTimetables()])
     return record
+}
+
+/** Removes one class timetable (live: whole-list replace of the class-timetables collection). */
+export const deleteClassTimetable = (id) => {
+    const current = getClassTimetables()
+    if (!current.some((item) => item.id === id)) return false
+    return saveClassTimetables(current.filter((item) => item.id !== id))
 }
 
 export const buildClassGridFromTimelines = (timelines = []) => {
@@ -272,6 +319,7 @@ export const validateTimetableConflicts = ({ className, section, timelines = [],
 }
 
 const readChanges = () => {
+    if (canUseAcademicsApi()) return readAcademicsCollection(CHANGE_COLLECTION) || []
     try {
         const stored = localStorage.getItem(CHANGE_KEY)
         if (stored) return JSON.parse(stored)
@@ -280,6 +328,19 @@ const readChanges = () => {
     }
     return []
 }
+
+/** Live: whole-list save to class-timetable-change-requests (memory updates first). Demo: localStorage. */
+const saveChanges = (items) => {
+    if (canUseAcademicsApi()) {
+        writeAcademicsCollection(CHANGE_COLLECTION, items)
+        emitUpdated()
+        return
+    }
+    localStorage.setItem(CHANGE_KEY, JSON.stringify(items))
+}
+
+/** Ensures the change-request list is loaded on pages that show it (live mode only). */
+export const hydrateTimetableChangeRequests = () => hydrateAcademicsCollection(CHANGE_COLLECTION)
 
 export const getTimetableChangeRequests = () => readChanges()
 
@@ -303,7 +364,7 @@ export const addTimetableChangeRequest = (payload) => {
         reviewedAt: '',
         rejectionReason: '',
     }
-    localStorage.setItem(CHANGE_KEY, JSON.stringify([record, ...items]))
+    saveChanges([record, ...items])
     return record
 }
 
@@ -367,6 +428,6 @@ export const decideTimetableChangeRequest = (id, approved, reviewer, rejectionRe
             }
             : item
     ))
-    localStorage.setItem(CHANGE_KEY, JSON.stringify(next))
+    saveChanges(next)
     return next
 }

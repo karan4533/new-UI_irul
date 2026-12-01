@@ -1,5 +1,5 @@
-import React, { useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import React, { useEffect, useState } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import noProfile from '../../../../assets/images/no-profile.png'
 import { STUDENTS_LIST } from '../../StudentsList/studentsListData'
@@ -8,6 +8,7 @@ import {
     updateTransferStatus,
     statusBadgeColor,
 } from './studentTransferData'
+import { useAcademicsLiveCollection } from '../../../../services/api/useAcademicsLiveCollection'
 
 const Section = ({ title, children }) => (
     <div className='bg-white rounded-2xl shadow-md p-4'>
@@ -26,7 +27,12 @@ const Field = ({ label, value }) => (
 const ViewStudentTransfer = () => {
     const { id } = useParams()
     const navigate = useNavigate()
+    const location = useLocation()
+    const { loading, version: liveVersion } = useAcademicsLiveCollection('student-transfers', location.key)
     const [record, setRecord] = useState(() => getStudentTransferById(id))
+    useEffect(() => {
+        setRecord(getStudentTransferById(id))
+    }, [id, liveVersion])
     const student = STUDENTS_LIST.find((item) => item.id === record?.studentId)
 
     const handleStatusUpdate = (status) => {
@@ -37,6 +43,7 @@ const ViewStudentTransfer = () => {
     if (!record) {
         return (
             <section className='space-y-6'>
+                {loading ? <p className='text-sm text-[#667085]'>Loading student transfer…</p> : null}
                 <button
                     type='button'
                     onClick={() => navigate('/coordinator/student-evaluation/student-transfer')}

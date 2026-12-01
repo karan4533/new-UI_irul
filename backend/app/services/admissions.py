@@ -465,7 +465,8 @@ def student_login_allowed(class_name: str | None) -> bool:
     from app.services.placement import school_grade
 
     grade = school_grade(class_name)
-    return grade is None or grade >= settings.student_login_min_grade
+    # Pre-primary is grade 0. An unreadable class name is not Grade 6.
+    return grade is not None and grade >= settings.student_login_min_grade
 
 
 def _reject_junior_student_login(

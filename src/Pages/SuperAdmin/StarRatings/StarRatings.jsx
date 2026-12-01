@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Download, GraduationCap, Star, Trophy, Briefcase } from 'lucide-react'
 import ExportModal from '../../../Common/CommonComponents/ExportModal'
 import StarRatingDisplay from '../../../Common/StudentStarRatings/Components/StarRatingDisplay'
 import {
     ACADEMIC_YEARS,
     RATING_CATEGORY,
+    SOM_RATINGS_UPDATED_EVENT,
     SOY_MONTH_COUNT,
     getAvailableSomMonths as getStudentSomMonths,
     getClassSectionOptions,
@@ -12,14 +13,18 @@ import {
     getSomRatings as getStudentSomRatings,
     getStarOfMonth as getStudentStarOfMonth,
     getStarOfYear as getStudentStarOfYear,
+    hydrateSomRatingsFromApi,
+    hydrateStarRosterFromApi,
 } from '../../../Common/StudentStarRatings/studentStarRatingsData'
 import {
     EMPLOYEE_TYPE_OPTIONS,
-    MOCK_SOM_RATINGS,
+    STAFF_RATINGS_UPDATED_EVENT,
     getAvailableSomMonths as getTeacherSomMonths,
     getConsolidatedSoyRatings as getTeacherSoyRatings,
     getEmployeeTypeLabel,
-} from '../../Principal/StarRatings/starRatingsData'
+    getSomRatings as getStaffSomRatings,
+    hydrateStaffRatingsFromApi,
+} from '../../../Common/StaffStarRatings/staffStarRatingsData'
 import { CATEGORY_OPTIONS } from './starRatingsData'
 
 const StarRatings = ({ view = 'som' }) => {
@@ -27,10 +32,31 @@ const StarRatings = ({ view = 'som' }) => {
     const [category, setCategory] = useState('student')
     const isStudent = category === 'student'
 
-    const studentMonths = useMemo(() => getStudentSomMonths(), [])
-    const teacherMonths = useMemo(() => getTeacherSomMonths(), [])
+    const [revision, setRevision] = useState(0)
+
+    useEffect(() => {
+        let cancelled = false
+        const refresh = () => {
+            if (!cancelled) setRevision((value) => value + 1)
+        }
+        Promise.all([
+            hydrateSomRatingsFromApi({ force: true }).catch(() => null),
+            hydrateStarRosterFromApi({ force: true }).catch(() => null),
+            hydrateStaffRatingsFromApi({ force: true }).catch(() => null),
+        ]).finally(refresh)
+        window.addEventListener(SOM_RATINGS_UPDATED_EVENT, refresh)
+        window.addEventListener(STAFF_RATINGS_UPDATED_EVENT, refresh)
+        return () => {
+            cancelled = true
+            window.removeEventListener(SOM_RATINGS_UPDATED_EVENT, refresh)
+            window.removeEventListener(STAFF_RATINGS_UPDATED_EVENT, refresh)
+        }
+    }, [])
+
+    const studentMonths = useMemo(() => getStudentSomMonths(), [revision])
+    const teacherMonths = useMemo(() => getTeacherSomMonths(), [revision])
     const months = isStudent ? studentMonths : teacherMonths
-    const classSectionOptions = useMemo(() => getClassSectionOptions(), [])
+    const classSectionOptions = useMemo(() => getClassSectionOptions(), [revision])
 
     const [search, setSearch] = useState('')
     const [classSection, setClassSection] = useState('')
@@ -57,7 +83,7 @@ const StarRatings = ({ view = 'som' }) => {
             })
         }
 
-        return MOCK_SOM_RATINGS.filter((item) => {
+        return getStaffSomRatings().filter((item) => {
             const matchesMonth = !activeMonth || item.month === activeMonth
             const matchesType = !employeeType || item.employeeType === employeeType
             const query = search.trim().toLowerCase()
@@ -68,14 +94,14 @@ const StarRatings = ({ view = 'som' }) => {
                 || item.ratingId.toLowerCase().includes(query)
             return matchesMonth && matchesType && matchesSearch
         })
-    }, [isStudent, activeMonth, classSection, employeeType, search])
+    }, [isStudent, activeMonth, classSection, employeeType, search, revision])
 
     const soyRatings = useMemo(() => {
         if (isStudent) return getStudentSoyRatings(academicYear)
         const all = getTeacherSoyRatings(academicYear)
         if (!employeeType) return all
         return all.filter((item) => item.employeeType === employeeType)
-    }, [isStudent, academicYear, employeeType])
+    }, [isStudent, academicYear, employeeType, revision])
 
     const filteredSoyRatings = useMemo(() => {
         const query = search.trim().toLowerCase()
@@ -97,20 +123,20 @@ const StarRatings = ({ view = 'som' }) => {
     const starOfMonth = useMemo(() => {
         if (!activeMonth) return null
         if (isStudent) return getStudentStarOfMonth(activeMonth)
-        const monthRatings = MOCK_SOM_RATINGS.filter((item) =>
+        const monthRatings = getStaffSomRatings().filter((item) =>
             item.month === activeMonth && (!employeeType || item.employeeType === employeeType),
         )
         if (!monthRatings.length) return null
         return monthRatings.reduce((best, current) =>
             current.rating > best.rating ? current : best,
         )
-    }, [isStudent, activeMonth, employeeType])
+    }, [isStudent, activeMonth, employeeType, revision])
 
     const starOfYear = useMemo(() => {
         if (isStudent) return getStudentStarOfYear(academicYear)
         const consolidated = soyRatings
         return consolidated[0] ?? null
-    }, [isStudent, academicYear, soyRatings])
+    }, [isStudent, academicYear, soyRatings, revision])
 
     const clearFilters = () => {
         setSearch('')

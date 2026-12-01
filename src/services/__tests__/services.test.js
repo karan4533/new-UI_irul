@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 // Must come before the barrel import: installs the in-memory File Room ops fake.
 import { fileRoomLive } from './helpers/fileRoomLiveFake.js';
 
-const {
+import {
   apiClient,
   mockAdapter,
   createSuccessResponse,

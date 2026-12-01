@@ -1,5 +1,6 @@
 import { CLASSES, SECTIONS, SUBJECTS } from '../../AssignedClass/assignedClassData'
 import { EXAM_TYPES } from '../../../../Common/demoDomain/examTypes'
+import { isLiveAcademics, readLiveRecords, writeLiveRecords } from '../../../../services/api/academicsLiveRecords.js'
 
 export { EXAM_TYPES }
 
@@ -23,6 +24,7 @@ export const QUESTION_TYPES = [
 ]
 
 const STORAGE_KEY = 'coordinator-question-banks'
+const LIVE_COLLECTION = 'question-banks'
 
 export const formatDate = (date) => {
     if (!date) return ''
@@ -103,10 +105,15 @@ const DEFAULT_QUESTION_BANKS = [
 ]
 
 export const saveQuestionBanks = (records) => {
+    if (isLiveAcademics()) {
+        writeLiveRecords(LIVE_COLLECTION, records)
+        return
+    }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(records))
 }
 
 export const getQuestionBanks = () => {
+    if (isLiveAcademics()) return readLiveRecords(LIVE_COLLECTION)
     try {
         const stored = localStorage.getItem(STORAGE_KEY)
         if (stored) return JSON.parse(stored)

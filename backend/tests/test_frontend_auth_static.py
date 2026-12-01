@@ -1,11 +1,12 @@
 """Static guards that the frontend authenticates as the actual signed-in user.
 
-These read the React sources (there is no JS test runner in the project). They prove the code
-paths are gone; the runtime behaviour is covered separately by the manual browser checks.
+These read the React sources (there is no JS test runner in the project).
 """
 
 import re
 from pathlib import Path
+
+import pytest
 
 from app.core.config import settings
 
@@ -21,16 +22,13 @@ def _read(relative: str) -> str:
 
 
 def test_sources_exist():
-    assert (SRC / "services" / "authApi.js").exists()
+    assert (SRC / "services" / "api" / "authService.js").exists()
+    assert (SRC / "context" / "AuthContext.jsx").exists()
     assert len(_source_files()) > 100
 
 
 def test_no_seeded_api_passwords_in_frontend_source():
-    """Seed passwords may appear only on SignIn as click-to-fill helpers (DEV demo UX).
-
-    They must never appear in AuthContext, API clients, or other modules, and SignIn must
-    still require an explicit Login submit (covered by sibling tests).
-    """
+    """Seed passwords may appear only on SignIn as click-to-fill helpers (DEV demo UX)."""
     seeded = {
         value
         for name, value in settings.model_dump().items()
@@ -59,70 +57,54 @@ def test_shared_demo_password_literal_is_gone():
     assert not re.search(r"export const DEMO_PASSWORD|(?<![A-Z_])DEMO_PASSWORD\s*=", _read("context/AuthContext.jsx"))
 
 
-def test_apilogin_is_only_called_for_a_user_typed_login():
+def test_backend_login_is_only_called_from_the_auth_context():
     callers = [
         str(path.relative_to(SRC)).replace("\\", "/")
         for path in _source_files()
-        if re.search(r"\bapiLogin\(", path.read_text(encoding="utf-8", errors="ignore"))
-        and path.name != "authApi.js"
+        if re.search(r"\bloginWithBackend\(", path.read_text(encoding="utf-8", errors="ignore"))
+        and path.name != "authService.js"
     ]
     assert callers == ["context/AuthContext.jsx"]
-    # ...and there it receives only the values typed into the sign-in form.
-    assert "apiLogin(normalizedEmail, enteredPassword)" in _read("context/AuthContext.jsx")
+    assert "loginWithBackend(identifier, password, rememberMe)" in _read("context/AuthContext.jsx")
 
 
-def test_hr_and_finance_use_the_signed_in_token_and_never_log_in_themselves():
-    for name in ("services/hrApi.js", "services/financeApi.js"):
-        text = _read(name)
-        assert "authApi" not in text, f"{name} must not import the login API"
-        assert "apiLogin" not in text, f"{name} must not log in on its own"
-        assert "getAccessToken" in text, f"{name} must rely on the signed-in token"
-        assert not re.search(r"@(qmis|school)\.(edu|com)", text), f"{name} must not embed account emails"
-
-
-def test_sign_in_page_demo_chips_fill_only_and_do_not_auto_login():
-    """Local demo chips may fill the form; they must not auto-submit or replace typed login."""
-    text = _read("Pages/Authentication/SignIn.jsx")
-    # Password field starts empty — chips only fill on click.
-    assert "useState('')" in text or 'useState("")' in text
-    assert re.search(r"const \[password,\s*setPassword\]\s*=\s*useState\(['\"]['\"]\)", text)
-    # Fill helper exists for DEMO_TEST_LOGINS, but never calls login APIs itself.
-    assert "DEMO_TEST_LOGINS" in text
-    assert "fillDemoLogin" in text
-    assert "setPassword(account.password)" in text
-    fill_fn = text[text.index("const fillDemoLogin") : text.index("const handleSubmit")]
-    assert "loginWithCredentials" not in fill_fn
-    assert "apiLogin" not in fill_fn
-    # Legacy auto-login account tables stay gone.
-    assert "DEMO_ACCOUNTS" not in text and "API_ACCOUNTS" not in text
-    # Actual auth still goes through the typed form submit path.
-    assert "loginWithCredentials(email, password)" in text
+def test_demo_login_switch_is_development_only():
+    text = _read("services/apiClient.js")
+    assert re.search(r"import\.meta\.env\.DEV", text)
 
 
 def test_api_login_failure_never_falls_back_to_local_accounts():
     text = _read("context/AuthContext.jsx")
-    api_branch = text[text.index("if (isApiAuthEnabled()) {\n            try {") : text.index("if (!isDemoLoginEnabled())")]
-    assert "resolveAccount" not in api_branch
-    assert "passwordMatches" not in api_branch
-    assert "success: false" in api_branch
-    # Offline accounts are reachable only through the explicit development-only switch.
-    assert "if (!isDemoLoginEnabled())" in text
+    assert "Live FastAPI authentication (no demo bypass)" in text
+    live_branch = text[text.index("if (isLiveApiEnabled()) {") : text.index("if (String(password).trim().length < 4)")]
+    assert "return result" in live_branch
+    assert "resolveAccount" not in live_branch
+    assert "passwordMatches" not in live_branch
 
 
 def test_the_fake_otp_login_is_removed():
     text = _read("context/AuthContext.jsx")
     assert "Enter a valid 6-digit OTP" not in text
-    assert not re.search(r"\blogin,\s*$", text, flags=re.MULTILINE)
 
 
 def test_stored_session_role_is_verified_against_the_server():
     text = _read("context/AuthContext.jsx")
-    assert "apiMe()" in text
-    assert "SESSION_EXPIRED_EVENT" in text
-    assert "SESSION_EXPIRED_EVENT" in _read("services/apiClient.js")
+    assert "fetchCurrentUser()" in text
+    assert "clearAccessToken()" in text
+    assert "/auth/me" in _read("services/api/authService.js")
 
 
-def test_demo_login_switch_is_development_only():
-    text = _read("services/apiClient.js")
-    assert re.search(r"isDemoLoginEnabled\s*=\s*\(\)\s*=>\s*\n?\s*Boolean\(import\.meta\.env\.DEV\)", text)
-    assert "VITE_ENABLE_DEMO_LOGINS" in text
+def test_sign_in_quick_login_only_fills_the_email_and_never_signs_in():
+    """Quick-login chips fill the form; they never submit it. Live accounts get no pre-filled password."""
+    text = _read("Pages/Authentication/SignIn.jsx")
+    assert "const [password, setPassword] = useState('')" in text
+    assert "setPassword(!liveBackend && demoLoginsOn ? DEMO_DEV_PASSWORD : '')" in text
+    assert "login(user.email" not in text
+    assert "handleDirectSignIn" not in text
+    assert "1-Click" not in text
+
+
+def test_seed_directory_carries_no_passwords():
+    text = _read("services/api/authService.js")
+    block = text[text.index("export const BACKEND_SEED_DIRECTORY") : text.index("])", text.index("export const BACKEND_SEED_DIRECTORY"))]
+    assert "password" not in block

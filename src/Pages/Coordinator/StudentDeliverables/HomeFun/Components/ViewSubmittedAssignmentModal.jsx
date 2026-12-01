@@ -1,13 +1,33 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Clock, Download, Eye, FileText, X } from 'lucide-react'
+import { toast } from 'react-toastify'
 import pdf_icon from '../../../../../assets/images/pdf-icon.png'
+import { gradeStudentSubmission } from '../../../../Student/StudentDeliverables/studentHomeFunSubmissions'
 
 const ViewSubmittedAssignmentModal = ({ assignmentView, onClose }) => {
+    const [marks, setMarks] = useState('')
+    const [grade, setGrade] = useState('A')
+    const [feedback, setFeedback] = useState('')
+    const [isGraded, setIsGraded] = useState(false)
+
     if (!assignmentView) return null
 
     const { record, student } = assignmentView
     const { submission } = student
     const isLate = statusTypeIsLate(student, assignmentView.statusType)
+
+    const handleSaveGrade = (e) => {
+        e?.preventDefault()
+        gradeStudentSubmission({
+            assignmentId: record.assignmentId,
+            studentId: student.id,
+            grade,
+            marks: marks || '90/100',
+            feedback: feedback || 'Assignment verified and approved.',
+        })
+        setIsGraded(true)
+        toast.success(`Submission graded successfully (Grade: ${grade})`)
+    }
 
     return (
         <div className='fixed inset-0 z-600 flex items-center justify-center p-4'>
@@ -112,6 +132,60 @@ const ViewSubmittedAssignmentModal = ({ assignmentView, onClose }) => {
                             </p>
                         </div>
                     )}
+
+                    <div className='p-4 border border-[#515DEF33] rounded-xl bg-[#515DEF08] space-y-3'>
+                        <div className='flex items-center justify-between'>
+                            <h4 className='text-sm font-semibold text-[#0C1E5B]'>Teacher Evaluation & Grading</h4>
+                            {(isGraded || student.grade) && (
+                                <span className='px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 text-xs font-semibold'>
+                                    Graded ({grade || student.grade})
+                                </span>
+                            )}
+                        </div>
+                        <div className='grid grid-cols-2 gap-3'>
+                            <div>
+                                <label className='text-xs text-[#667085] block mb-1'>Grade</label>
+                                <select
+                                    value={grade}
+                                    onChange={(e) => setGrade(e.target.value)}
+                                    className='w-full text-xs border border-[#D9D9D9] rounded-lg px-2 py-1.5 bg-white'
+                                >
+                                    <option value="A+">A+ (Outstanding)</option>
+                                    <option value="A">A (Excellent)</option>
+                                    <option value="B+">B+ (Very Good)</option>
+                                    <option value="B">B (Good)</option>
+                                    <option value="C">C (Satisfactory)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label className='text-xs text-[#667085] block mb-1'>Marks (e.g. 95/100)</label>
+                                <input
+                                    type='text'
+                                    value={marks}
+                                    placeholder='90/100'
+                                    onChange={(e) => setMarks(e.target.value)}
+                                    className='w-full text-xs border border-[#D9D9D9] rounded-lg px-2 py-1.5 bg-white'
+                                />
+                            </div>
+                        </div>
+                        <div>
+                            <label className='text-xs text-[#667085] block mb-1'>Teacher Feedback</label>
+                            <input
+                                type='text'
+                                value={feedback}
+                                placeholder='Good explanation and clean work.'
+                                onChange={(e) => setFeedback(e.target.value)}
+                                className='w-full text-xs border border-[#D9D9D9] rounded-lg px-2 py-1.5 bg-white'
+                            />
+                        </div>
+                        <button
+                            type='button'
+                            onClick={handleSaveGrade}
+                            className='w-full bg-[#515DEF] text-white text-xs font-medium py-2 rounded-lg hover:opacity-90 transition cursor-pointer'
+                        >
+                            {isGraded ? 'Update Grade & Review' : 'Save Grade & Review'}
+                        </button>
+                    </div>
                 </div>
 
                 <div className='px-5 py-4 border-t border-[#EEF0F6] bg-[#FAFBFD]'>

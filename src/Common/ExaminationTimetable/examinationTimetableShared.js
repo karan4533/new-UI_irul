@@ -1,12 +1,14 @@
+import { isLiveApiEnabled } from '../../services/api/tokenStore.js'
+import { listExams } from '../../services/api/examsApiService.js'
+
 /**
  * Shared Examination Timetable SoT for Principal create/list and Director approvals.
- * Unifies previously separate Principal localStorage vs Director static arrays.
  *
- * LIVE backend persistence (VITE_USE_MOCK=false):
- * - Principal Published create → createExam + submitExam stores backend exam id + approvalId here.
- * - Director approve/deny calls decide when entry.approvalId is set; refresh uses listExams.
- * - Default seed rows (EXM001–EXM003) have no approvalId — Director actions stay localStorage-only
- *   unless syncSharedExamsFromLiveRows matches them to a live exam by the same id (UUID after submit).
+ * LIVE mode (VITE_USE_MOCK=false + API base): the backend /api/v1/exams list is the only source.
+ * - hydrateExamTimetablesFromApi() loads rows into memory; no seed rows and no localStorage writes.
+ * - Principal create/submit and Director approve/deny go through the API, then rehydrate.
+ *
+ * DEMO mode: localStorage-backed store seeded with EXM001–EXM003 (unchanged).
  */
 
 export const SHARED_EXAM_TIMETABLE_STORAGE_KEY = 'schoolerp-examination-timetables-v1'
@@ -132,17 +134,36 @@ const normalizeRecord = (item) => {
 export const saveExamTimetables = (records) => {
     const normalized = (Array.isArray(records) ? records : []).map(normalizeRecord).filter(Boolean)
     _memoryExams = normalized
-    try {
-        if (typeof localStorage !== 'undefined') {
-            localStorage.setItem(SHARED_EXAM_TIMETABLE_STORAGE_KEY, JSON.stringify(normalized))
+    if (!isLiveApiEnabled()) {
+        try {
+            if (typeof localStorage !== 'undefined') {
+                localStorage.setItem(SHARED_EXAM_TIMETABLE_STORAGE_KEY, JSON.stringify(normalized))
+            }
+        } catch {
+            /* ignore */
         }
-    } catch {
-        /* ignore */
     }
     notifyUpdated()
 }
 
+/**
+ * Load the live exam list from the backend into the shared store (LIVE mode only).
+ * Resolves { success, data } like the API helpers; { skipped: true } in demo mode.
+ */
+export const hydrateExamTimetablesFromApi = async () => {
+    if (!isLiveApiEnabled()) return { success: true, skipped: true, data: getExamTimetables() }
+    const res = await listExams()
+    if (!res.success) return res
+    const rows = (Array.isArray(res.data) ? res.data : []).map(normalizeRecord).filter(Boolean)
+    // Deliberately no notifyUpdated(): list/approval pages re-run hydrate on that event.
+    _memoryExams = rows
+    return { success: true, data: rows }
+}
+
 export const getExamTimetables = () => {
+    if (isLiveApiEnabled()) {
+        return (Array.isArray(_memoryExams) ? _memoryExams : []).map(normalizeRecord)
+    }
     if (_memoryExams && Array.isArray(_memoryExams) && _memoryExams.length > 0) {
         return _memoryExams.map(normalizeRecord)
     }

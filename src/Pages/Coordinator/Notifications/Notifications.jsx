@@ -1,27 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react'
-import { useLocation } from 'react-router-dom'
-import NotificationsListView from '../../../Common/Notifications/NotificationsListView'
+import React, { useMemo } from 'react'
+import StaffNotificationsPage from '../../../Common/Notifications/StaffNotificationsPage'
 import { getNotifications, NOTIFICATION_TYPES, typeBadgeColor } from './notificationsData'
 
+// Live: the campus notification feed (/api/v1/notifications). Demo: the local notice board.
 const Notifications = () => {
-    const location = useLocation()
-    const [records, setRecords] = useState(() => getNotifications())
-
-    useEffect(() => {
-        setRecords(getNotifications())
-    }, [location.pathname])
-
-    const notifications = useMemo(
-        () => records.map((record) => ({
-            ...record,
-            isRead: record.isRead ?? true,
-        })),
-        [records],
-    )
-
+    const fallback = useMemo(() => getNotifications(), [])
     return (
-        <NotificationsListView
-            notifications={notifications}
+        <StaffNotificationsPage
+            title='Coordinator notifications'
+            fallback={fallback}
             notificationTypes={NOTIFICATION_TYPES}
             typeBadgeColor={typeBadgeColor}
         />

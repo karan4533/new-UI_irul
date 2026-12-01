@@ -13,7 +13,6 @@ import {
     HelpCircle,
     X,
     Search,
-    LogIn,
     GraduationCap,
     Users,
     CalendarDays,
@@ -33,12 +32,14 @@ import {
 } from './enterpriseUserDirectory'
 import { BACKEND_SEED_DIRECTORY } from '../../services/api/authService'
 import { isLiveApiEnabled } from '../../services/api/tokenStore'
+import { DEMO_DEV_PASSWORD, isDemoLoginEnabled } from '../../services/apiClient'
 
 const SignIn = () => {
     const navigate = useNavigate()
     const location = useLocation()
     const { login } = useAuth()
     const liveBackend = isLiveApiEnabled()
+    const demoLoginsOn = isDemoLoginEnabled()
     const directoryUsers = liveBackend ? BACKEND_SEED_DIRECTORY : ENTERPRISE_USER_DIRECTORY
 
     // Form states
@@ -113,50 +114,17 @@ const SignIn = () => {
         }
     }
 
+    /** Fills the email only. The password is never pre-filled for a live account; the user types it. */
     const handleQuickFill = (user) => {
-        const fillPassword = liveBackend ? (user.password || '') : 'School@123'
         setIdentifier(user.email)
-        setPassword(fillPassword)
+        setPassword(!liveBackend && demoLoginsOn ? DEMO_DEV_PASSWORD : '')
         setErrorMessage('')
         setQuickFillNotice(
             liveBackend
-                ? `Selected backend seed ${user.roleLabel} (${user.email}). Uses local API credentials.`
+                ? `Selected ${user.roleLabel} (${user.email}). Enter the password to sign in.`
                 : `Selected ${user.roleLabel} (${user.email}). Ready to sign in.`
         )
         setIsDemoDirectoryOpen(false)
-    }
-
-    const handleDirectSignIn = async (user) => {
-        const fillPassword = liveBackend ? (user.password || '') : 'School@123'
-        setIdentifier(user.email)
-        setPassword(fillPassword)
-        setErrorMessage('')
-        setQuickFillNotice('')
-        setIsLoading(true)
-        setIsDemoDirectoryOpen(false)
-
-        try {
-            const result = await login(user.email, fillPassword, true)
-            if (!result.success) {
-                setIsLoading(false)
-                setErrorMessage(result.message)
-                return
-            }
-
-            setSuccessResolution({
-                name: result.user.name,
-                roleLabel: result.user.roleLabel,
-                department: result.user.department,
-            })
-
-            const defaultHomePath = ROLE_HOME_PATHS[result.role] ?? '/dashboard'
-            setTimeout(() => {
-                navigate(defaultHomePath, { replace: true })
-            }, 400)
-        } catch (err) {
-            setIsLoading(false)
-            setErrorMessage(err?.message || 'Unable to reach the authentication service.')
-        }
     }
 
 
@@ -604,14 +572,6 @@ const SignIn = () => {
                                                 >
                                                     Auto Fill
                                                 </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleDirectSignIn(user)}
-                                                    className="flex-1 py-1.5 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5"
-                                                >
-                                                    <LogIn size={13} />
-                                                    <span>1-Click</span>
-                                                </button>
                                             </div>
                                         </div>
                                     ))}
@@ -621,7 +581,7 @@ const SignIn = () => {
 
                         {/* Modal Footer */}
                         <div className="p-4 border-t border-slate-100 bg-white flex items-center justify-between text-xs text-slate-500">
-                            <span>Default Demo Password: <code className="bg-slate-100 px-1.5 py-0.5 rounded font-mono font-semibold text-slate-700">School@123</code></span>
+                            <span>{demoLoginsOn && !liveBackend ? (<>Default Demo Password: <code className="bg-slate-100 px-1.5 py-0.5 rounded font-mono font-semibold text-slate-700">{DEMO_DEV_PASSWORD}</code></>) : 'Passwords are not shown here.'}</span>
                             <button
                                 type="button"
                                 onClick={() => setIsDemoDirectoryOpen(false)}

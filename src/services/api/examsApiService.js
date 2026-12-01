@@ -36,16 +36,31 @@ function mapExamStatus(status) {
     return 'Pending'
 }
 
+function mapTimelineRowToUi(row = {}, index = 0) {
+    return {
+        id: row.id || `TL-${index + 1}`,
+        day: row.day || '',
+        subject: row.subject || '',
+        examDate: row.examDate || '',
+        startTime: row.startTime || '',
+        endTime: row.endTime || '',
+    }
+}
+
 export function mapExamToUi(row = {}) {
     const approvalStatus = mapExamStatus(row.status)
+    const section = row.section || ''
+    const className = row.className || ''
     return {
         id: row.id || '',
         examId: row.id || '',
         examName: row.name || '',
         name: row.name || '',
-        className: row.className || '',
-        section: '',
-        classSection: row.className || '',
+        className,
+        section,
+        classSection: section ? `${className} - ${section}` : className,
+        teacherName: row.teacherName || '',
+        timelines: Array.isArray(row.timelines) ? row.timelines.map(mapTimelineRowToUi) : [],
         academicYear: row.academicYear || '',
         examType: row.examType || '',
         examTypeName: row.examTypeName || '',
@@ -60,7 +75,6 @@ export function mapExamToUi(row = {}) {
         submittedBy: 'Principal',
         submittedDate: formatDisplayDate(row.startDate),
         rejectionReason: '',
-        timelines: [],
         source: 'backend',
         raw: row,
     }
@@ -75,20 +89,54 @@ export async function listExams(params = {}, options = {}) {
     return { ...res, data: rows.map(mapExamToUi) }
 }
 
-export async function createExam(payload, options = {}) {
-    const blocked = requireLive()
-    if (blocked) return blocked
-    const body = {
+/** Timetable rows keep the editor's day/subject/date/time fields (empty rows are dropped). */
+function timelinesForBody(timelines) {
+    if (!Array.isArray(timelines)) return undefined
+    return timelines
+        .filter((row) => row && row.day && row.subject && row.startTime && row.endTime)
+        .map((row) => ({
+            id: row.id || null,
+            day: row.day,
+            subject: row.subject,
+            examDate: row.examDate || null,
+            startTime: row.startTime,
+            endTime: row.endTime,
+        }))
+}
+
+/** Shared request body for create (POST) and update (PUT) of an exam timetable. */
+function examBody(payload) {
+    // Class and section are separate on the server ("Grade 9" + "A"); a combined label is rejected.
+    return {
         name: payload.name || payload.examName,
         examType: payload.examType || 'MIDTERM',
         className: payload.className || payload.classSection,
+        section: payload.section || null,
+        teacherName: payload.teacherName || null,
         startDate: payload.startDateIso || payload.startDate,
         endDate: payload.endDateIso || payload.endDate || payload.startDateIso || payload.startDate,
         academicYear: payload.academicYear || null,
+        timelines: timelinesForBody(payload.timelines),
     }
+}
+
+export async function createExam(payload, options = {}) {
+    const blocked = requireLive()
+    if (blocked) return blocked
+    const body = examBody(payload)
     const res = await apiClient.post('/api/v1/exams', body, { skipMock: true, ...options })
     if (!res.success) return { ...res, data: null }
     return { ...res, data: mapExamToUi(res.data || {}) }
+}
+
+/** Edit an existing timetable. The server reopens Principal/Director approval on every save. */
+export async function updateExam(examId, payload, options = {}) {
+    const blocked = requireLive()
+    if (blocked) return blocked
+    if (!examId) return { success: false, error: 'Exam id is required.', data: null }
+    const res = await apiClient.put(`/api/v1/exams/${examId}`, examBody(payload), { skipMock: true, ...options })
+    if (!res.success) return res
+    return { ...res, data: mapExamToUi(res.data) }
 }
 
 export async function submitExam(examId, options = {}) {
@@ -192,4 +240,21 @@ export async function getStudentResults(studentId, options = {}) {
     )
     if (!res.success) return { ...res, data: null }
     return { ...res, data: mapStudentResultsToUi(res.data || {}) }
+}
+
+/** Published marks for one exam (rows per student with per-subject marks). */
+export async function getExamResults(examId, options = {}) {
+    const blocked = requireLive()
+    if (blocked) return blocked
+    if (!examId) return { success: false, error: 'Exam id is required.', data: null }
+    return apiClient.get(`/api/v1/exams/${examId}/results`, { skipMock: true, ...options })
+}
+
+/** Marks batches for one exam (subject, section and max marks per batch). */
+export async function listMarksBatches(examId, options = {}) {
+    const blocked = requireLive()
+    if (blocked) return { ...blocked, data: [] }
+    const res = await apiClient.get('/api/v1/marks-batches', { params: { examId }, skipMock: true, ...options })
+    if (!res.success) return { ...res, data: [] }
+    return { ...res, data: Array.isArray(res.data) ? res.data : [] }
 }

@@ -1,4 +1,5 @@
 import { CLASSES, SECTIONS, SUBJECTS } from '../AssignedClass/assignedClassData'
+import { isLiveAcademics, readLiveRecords } from '../../../services/api/academicsLiveRecords.js'
 
 export const COMPLETION_STATUSES = ['Completed', 'In-Process', 'Pending']
 
@@ -95,7 +96,10 @@ export const SYLLABUS_LIST = [
     },
 ]
 
+/** Live: academics `syllabus` (empty until hydrated). Demo: static SYLLABUS_LIST. */
+export const getSyllabusList = () => (isLiveAcademics() ? readLiveRecords('syllabus') : SYLLABUS_LIST)
+
 export const getSyllabusById = (id) =>
-    SYLLABUS_LIST.find((item) => item.id === id) ?? null
+    getSyllabusList().find((item) => item.id === id) ?? null
 
 export { CLASSES, SECTIONS, SUBJECTS }

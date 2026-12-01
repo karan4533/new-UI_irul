@@ -3,6 +3,7 @@ import DatePicker from 'react-datepicker'
 import 'react-datepicker/dist/react-datepicker.css'
 import { Calendar, Plus, Trash2 } from 'lucide-react'
 import { CLASSES, SECTIONS, SUBJECTS, DAYS, formatDate } from '../createExamScheduleData'
+import { useLiveCatalogLists } from '../../../../Common/RBAC/useLiveCatalogLists'
 
 const inputClass =
     'text-sm font-normal text-[#1E1E1E] border border-[#D9D9D9] rounded-md px-2 py-3 w-full'
@@ -21,6 +22,7 @@ const createSubjectRow = () => ({
 })
 
 const ExamScheduleForm = ({ onSubmit }) => {
+    const { classes: catalogClasses, sections: catalogSections, subjects: catalogSubjects } = useLiveCatalogLists({ classes: CLASSES, sections: SECTIONS, subjects: SUBJECTS })
     const [examDate, setExamDate] = useState(new Date())
     const [endDate, setEndDate] = useState(new Date())
     const [subjects, setSubjects] = useState([createSubjectRow()])
@@ -73,7 +75,7 @@ const ExamScheduleForm = ({ onSubmit }) => {
                     <label htmlFor='class-name' className='text-base font-medium text-[#1E1E1E]'>Class:</label>
                     <select id='class-name' name='className' required className={selectClass}>
                         <option value=''>--Select--</option>
-                        {CLASSES.map((item) => (
+                        {catalogClasses.map((item) => (
                             <option key={item} value={item}>{item}</option>
                         ))}
                     </select>
@@ -82,7 +84,7 @@ const ExamScheduleForm = ({ onSubmit }) => {
                     <label htmlFor='section' className='text-base font-medium text-[#1E1E1E]'>Section:</label>
                     <select id='section' name='section' required className={selectClass}>
                         <option value=''>--Select--</option>
-                        {SECTIONS.map((item) => (
+                        {catalogSections.map((item) => (
                             <option key={item} value={item}>{item}</option>
                         ))}
                     </select>
@@ -114,8 +116,8 @@ const ExamScheduleForm = ({ onSubmit }) => {
                     </div>
                 </div>
                 <div className='flex flex-col gap-y-2'>
-                    <label htmlFor='teacher-name' className='text-base font-medium text-[#1E1E1E]'>Teacher Name:</label>
-                    <input type='text' id='teacher-name' name='teacherName' required placeholder='e.g. Mr. Anil Kumar' className={inputClass} />
+                    <label htmlFor='coordinator-name' className='text-base font-medium text-[#1E1E1E]'>Teacher Name:</label>
+                    <input type='text' id='coordinator-name' name='teacherName' required placeholder='e.g. Mr. Anil Kumar' className={inputClass} />
                 </div>
             </div>
 
@@ -158,7 +160,7 @@ const ExamScheduleForm = ({ onSubmit }) => {
                                         className={selectClass}
                                     >
                                         <option value=''>--Select--</option>
-                                        {SUBJECTS.map((subject) => (
+                                        {catalogSubjects.map((subject) => (
                                             <option key={subject} value={subject}>{subject}</option>
                                         ))}
                                     </select>

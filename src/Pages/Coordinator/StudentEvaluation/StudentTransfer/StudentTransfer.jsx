@@ -14,9 +14,12 @@ import {
     CLASSES,
     SECTIONS,
 } from './studentTransferData'
+import { useAcademicsLiveCollection } from '../../../../services/api/useAcademicsLiveCollection'
+import AcademicsLiveNotice from '../../Components/AcademicsLiveNotice'
 
 const StudentTransfer = () => {
     const location = useLocation()
+    const { live, loading, error, version: liveVersion } = useAcademicsLiveCollection('student-transfers', location.key)
     const [transfers, setTransfers] = useState(() => getStudentTransfers())
     const [fromDate, setFromDate] = useState(new Date())
     const [toDate, setToDate] = useState(new Date())
@@ -24,7 +27,7 @@ const StudentTransfer = () => {
 
     useEffect(() => {
         setTransfers(getStudentTransfers())
-    }, [location.pathname])
+    }, [location.pathname, liveVersion])
 
     const handleStatusUpdate = (id, status) => {
         const next = updateTransferStatus(id, status)
@@ -33,6 +36,7 @@ const StudentTransfer = () => {
 
     return (
         <section>
+            <AcademicsLiveNotice live={live} loading={loading} error={error} label='Student transfers' endpoint='GET /api/v1/academics/student-transfers' />
             <div className='bg-white rounded-2xl shadow-md p-4'>
                 <div className='flex justify-between md:items-center sm:items-stretch md:flex-row sm:flex-col flex-col gap-y-4'>
                     <button type='button' className='bg-[#515DEF] text-white uppercase text-sm px-6 py-1.5 border border-[#515DEF] rounded-lg hover:opacity-90 transition-all duration-200 cursor-pointer'>

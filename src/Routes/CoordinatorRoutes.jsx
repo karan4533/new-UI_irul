@@ -38,6 +38,17 @@ import UnitTests from '../Pages/Coordinator/UnitTests/UnitTests'
 import AddUnitTest from '../Pages/Coordinator/UnitTests/AddUnitTest'
 import ViewUnitTest from '../Pages/Coordinator/UnitTests/ViewUnitTest'
 import ReportCardGenerator from '../Common/Academic/ReportCardGenerator'
+import ReportCardsPage from '../Common/ReportCards/ReportCardsPage'
+import PromoteStudents from '../Pages/Coordinator/StudentPlacement/PromoteStudents'
+import CoordinatorGradeBands from '../Pages/Principal/CoordinatorGradeBands/CoordinatorGradeBands'
+import CreateExaminationTimetable from '../Pages/Principal/ExaminationTimetable/CreateExaminationTimetable'
+import QuestionBanks from '../Pages/Coordinator/StudentEvaluation/QuestionBanks/QuestionBanks'
+import AddQuestionBank from '../Pages/Coordinator/StudentEvaluation/QuestionBanks/AddQuestionBank'
+import ViewQuestionBank from '../Pages/Coordinator/StudentEvaluation/QuestionBanks/ViewQuestionBank'
+import CoordinatorStudentTransfer from '../Pages/Coordinator/StudentEvaluation/StudentTransfer/StudentTransfer'
+import ViewCoordinatorStudentTransfer from '../Pages/Coordinator/StudentEvaluation/StudentTransfer/ViewStudentTransfer'
+import CoordinatorSyllabus from '../Pages/Coordinator/Syllabus/Syllabus'
+import { isLiveApiEnabled } from '../services/api/tokenStore'
 import EscalationList from '../Pages/Coordinator/EscalationManagement/EscalationList'
 import AddEscalation from '../Pages/Coordinator/EscalationManagement/AddEscalation'
 import ViewEscalation from '../Pages/Coordinator/EscalationManagement/ViewEscalation'
@@ -54,6 +65,8 @@ import MarkEntry from '../Pages/Coordinator/StudentEvaluation/MarkEntry/MarkEntr
 import CoordinatorMarkEntryApproval from '../Pages/Coordinator/StudentEvaluation/MarkEntryApproval/CoordinatorMarkEntryApproval'
 import CoordinatorMarkEntryReview from '../Pages/Coordinator/StudentEvaluation/MarkEntryApproval/CoordinatorMarkEntryReview'
 import ExamSchedule from '../Pages/Coordinator/StudentEvaluation/ExamSchedule/ExamSchedule'
+import ExamHallDuty from '../Pages/Coordinator/ExamHallDuty/ExamHallDuty'
+import ResultSummary from '../Pages/Coordinator/MarksResults/ResultSummary/ResultSummary'
 import EnterpriseRecognitionPage from '../Common/Recognition/EnterpriseRecognitionPage'
 import { TaskManagementRoutes } from '../Common/TaskManagement/TaskManagementRoutes'
 import { StudentStarRatingsRoutes } from '../Common/StudentStarRatings/StudentStarRatingsRoutes'
@@ -99,7 +112,9 @@ const CoordinatorRoutes = () => {
             <Route path="/coordinator/student-evaluation/mark-entry-approval" element={<CoordinatorMarkEntryApproval />} />
             <Route path="/coordinator/student-evaluation/mark-entry-approval/review/:contextKey" element={<CoordinatorMarkEntryReview />} />
             <Route path="/coordinator/student-evaluation/exam-schedule" element={<ExamSchedule />} />
-            <Route path="/coordinator/student-evaluation/report-cards" element={<ReportCardGenerator />} />
+            <Route path="/coordinator/student-evaluation/exam-hall-duty" element={<ExamHallDuty />} />
+            <Route path="/coordinator/student-evaluation/result-summary" element={<ResultSummary />} />
+            <Route path="/coordinator/student-evaluation/report-cards" element={isLiveApiEnabled() ? <ReportCardsPage /> : <ReportCardGenerator />} />
             <Route path="/coordinator/star-ratings" element={<EnterpriseRecognitionPage view="som" defaultDomain="academic" />} />
             <Route path="/coordinator/user-management/students-list" element={<StudentsList />} />
             <Route path="/coordinator/user-management/students-list/view/:id" element={<ViewStudent />} />
@@ -117,6 +132,15 @@ const CoordinatorRoutes = () => {
             <Route path="/coordinator/lesson-plan/my-lesson-plan/group/:teacherName/:subject" element={<LessonPlanGroupDetail />} />
             <Route path="/coordinator/student-allocation" element={<CoordinatorStudentPlacement />} />
             <Route path="/coordinator/student-allocation/allocate/:id" element={<CoordinatorStudentPlacement />} />
+            <Route path="/coordinator/student-allocation/promote" element={<PromoteStudents basePath="/coordinator/student-allocation" />} />
+            <Route path="/coordinator/academic/coordinator-grade-bands" element={<CoordinatorGradeBands />} />
+            <Route path="/coordinator/student-evaluation/exam-schedule/create" element={<CreateExaminationTimetable />} />
+            <Route path="/coordinator/student-evaluation/questions-banks" element={<QuestionBanks />} />
+            <Route path="/coordinator/student-evaluation/questions-banks/add" element={<AddQuestionBank />} />
+            <Route path="/coordinator/student-evaluation/questions-banks/view/:id" element={<ViewQuestionBank />} />
+            <Route path="/coordinator/student-evaluation/student-transfer" element={<CoordinatorStudentTransfer />} />
+            <Route path="/coordinator/student-evaluation/student-transfer/view/:id" element={<ViewCoordinatorStudentTransfer />} />
+            <Route path="/coordinator/class/syllabus" element={<CoordinatorSyllabus />} />
             {TaskManagementRoutes({ basePath: '/coordinator' })}
             {StudentStarRatingsRoutes({ basePath: '/coordinator' })}
             <Route path="/coordinator/communication" element={<Navigate to="/coordinator/communication/inbox" replace />} />
