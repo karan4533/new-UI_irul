@@ -181,18 +181,26 @@ export const getClassTimetables = () => {
     return [...DEFAULT_CLASS_TIMETABLES]
 }
 
+/**
+ * Returns false when the change was refused. In live mode a save is refused until the server list has
+ * loaded: replacing the collection from an empty, unloaded list would wipe every saved timetable.
+ */
 export const saveClassTimetables = (records) => {
     const list = Array.isArray(records) ? records : []
     if (canUseAcademicsApi()) {
+        if (!Array.isArray(apiMemoryTimetables)) return false
+        const previous = apiMemoryTimetables
         apiMemoryTimetables = list
         emitUpdated()
-        // Fire-and-forget persist; callers that need confirmation should await replace separately.
+        // Optimistic update; the server write is not awaited here. If it fails, roll back to what the server had.
         replaceAcademicsCollectionApi('class-timetables', list).catch(() => {
-            /* keep memory; UI can retry */
+            apiMemoryTimetables = previous
+            emitUpdated()
         })
-        return
+        return true
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(list))
+    return true
 }
 
 export const getClassTimetableById = (id) =>
@@ -229,8 +237,7 @@ export const addClassTimetable = (payload) => {
 export const deleteClassTimetable = (id) => {
     const current = getClassTimetables()
     if (!current.some((item) => item.id === id)) return false
-    saveClassTimetables(current.filter((item) => item.id !== id))
-    return true
+    return saveClassTimetables(current.filter((item) => item.id !== id))
 }
 
 export const buildClassGridFromTimelines = (timelines = []) => {

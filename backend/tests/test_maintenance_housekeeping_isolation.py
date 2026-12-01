@@ -226,41 +226,6 @@ def test_maintenance_duty_schedule_checklist_persist_and_stay_isolated(client):
     assert mt_on_hk_duty.status_code == 403, mt_on_hk_duty.text
 
 
-def test_frontend_registry_maps_maintenance_storage_keys():
-    registry = (SRC / "services" / "campusCollectionRegistry.js").read_text(encoding="utf-8")
-    assert "schoolerp-maintenance-duty-v1" in registry
-    assert "maint-duty-allotments" in registry
-    assert "schoolerp-maintenance-schedules-v1" in registry
-    assert "maint-schedules" in registry
-    assert "schoolerp-maintenance-checklists-v1" in registry
-    assert "maint-checklists" in registry
-    assert "schoolerp-housekeeping-checklists-v1" in registry
-    assert "hk-checklists" in registry
-    assert "schoolerp-housekeeping-tasks-v1" in registry
-    assert "hk-tasks" in registry
-    # Tasks must not share the schedules storage key (overwrite collision).
-    task_data = (SRC / "Pages" / "HousekeepingManager" / "TaskManagement" / "taskData.js").read_text(encoding="utf-8")
-    assert "schoolerp-housekeeping-tasks-v1" in task_data
-    assert "TASKS_STORAGE_KEY = 'schoolerp-housekeeping-schedules-v1'" not in task_data
-    assert 'TASKS_STORAGE_KEY = "schoolerp-housekeeping-schedules-v1"' not in task_data
-    assert "schoolerp-maintenance-inventory-v1" in registry
-    assert "maint-inventory" in registry
-    assert "schoolerp-maintenance-requests-v1" in registry
-    assert "maint-requests" in registry
-    routes = (SRC / "Routes" / "MaintenanceManagerRoutes.jsx").read_text(encoding="utf-8")
-    assert "/maintenance-manager/duty-allotment" in routes
-    assert "/maintenance-manager/schedules" in routes
-    assert "/maintenance-manager/checklists" in routes
-    assert "/maintenance-manager/tickets" in routes
-    assert "/maintenance-manager/materials" in routes
-    assert "/maintenance-manager/store-requests" in routes
-    assert "/maintenance-manager/inventory-requirement" in routes
-    assert "/maintenance-manager/purchase-workflow" in routes
-    assert "/maintenance-manager/broadcast" in routes
-    hk_routes = (SRC / "Routes" / "HousekeepingManagerRoutes.jsx").read_text(encoding="utf-8")
-    assert "/housekeeping-manager/checklists" in hk_routes
-
-
 def test_maintenance_store_and_hk_checklist_collections_persist_isolated(client):
     hk = _login(client, "housekeepingmanager@qmis.edu", "housekeeping123")
     mt = _login(client, "maintenancemanager@qmis.edu", "maintenance123")

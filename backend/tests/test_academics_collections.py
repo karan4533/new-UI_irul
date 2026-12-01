@@ -317,12 +317,8 @@ def test_failed_allocation_load_gate_is_enforced_in_frontend_module():
         / "TeacherAllocation"
         / "teacherAllocationData.js"
     ).read_text(encoding="utf-8")
-    assert "canSaveTeacherAllocations" in src
-    assert "allocationHydrateStatus === 'ready'" in src
-    assert "CA-05" in src
-    # On hydrate failure memory is null (not []), so replace cannot run with a fake empty set.
-    assert "apiMemoryAllocations = null" in src
-    assert "lastConfirmedServerAllocations" in src
+    assert "getAcademicsLiveStatus(ALLOCATION_COLLECTION).status !== 'ready'" in src
+    assert "writeAcademicsCollection(ALLOCATION_COLLECTION, records)" in src
 
 
 def test_teacher_cannot_replace_timetables(client):

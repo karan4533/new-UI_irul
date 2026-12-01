@@ -379,6 +379,7 @@ const UserCreationForm = ({ form, onChange, fixedRole, fixedRoleLabel }) => {
                         <input
                             id='password'
                             type='password'
+                            autoComplete='new-password'
                             value={form.password}
                             onChange={(e) => updateField('password', e.target.value)}
                             className={inputClass}

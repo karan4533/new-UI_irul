@@ -615,6 +615,7 @@ export const prmSidebarLinks = [
         subLinks: [
             { icon: UserRound, title: "Student Database", to: "/front-office/student-management" },
             { icon: UserRoundCog, title: "Teacher Database", to: "/front-office/teacher-management" },
+            { icon: Users, title: "Parent Database", to: "/front-office/parent-management" },
         ],
     },
     {
