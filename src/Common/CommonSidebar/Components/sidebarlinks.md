@@ -129,6 +129,8 @@ Sub-links do not have `id` fields; only top-level items do.
 | Admissions | `/admin/front-office/admission-list` | — |
 | Attendance | `#0` | Students → `/admin/attendance/students-list`, Employees → `/admin/attendance/employees-list` |
 | Class Details | `/admin/class/class-details` | — |
+| Subjects | `/admin/class/subjects` | — |
+| Teacher Allocation | `/admin/academic/teacher-allocation` | — |
 | User Database | `#0` | Student Database, Employee Database |
 | Activities | `#0` | Cultural, Sports, Competitions |
 | Documents | `#0` | Student Documents |

@@ -10,7 +10,7 @@ import { listEmployees } from '../../../services/api/hrApiService'
 const STORAGE_KEY = 'principal-teacher-allocation'
 const ALLOCATION_COLLECTION = 'teacher-allocations'
 export const TEACHER_ALLOCATIONS_UPDATED_EVENT = 'schoolerp-teacher-allocations-updated'
-const TEACHER_MATCHERS = ['teacher', 'faculty', 'educator']
+import { isTeacherEmployee } from './teacherRosterRules'
 
 /** Live HR teachers (designation/department/category text), refreshed by hydrateTeacherAllocations(). */
 let liveTeachers = null
@@ -23,10 +23,7 @@ const emitAllocationsUpdated = () => {
     }
 }
 
-const isTeacherEmployee = (employee) => {
-    const haystack = [employee.designation, employee.department, employee.category].join(' ').toLowerCase()
-    return TEACHER_MATCHERS.some((word) => haystack.includes(word))
-}
+export { isTeacherEmployee }
 
 const toTeacherRecord = (employee) => ({
     employeeId: employee.id,

@@ -24,8 +24,12 @@ import {
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { getProfileLabel } from '../../Pages/Authentication/profileOptions'
+import { isLiveApiEnabled } from '../../services/api/tokenStore'
+import LiveAcademicDashboard from './LiveAcademicDashboard'
 
-const AcademicDashboard = ({ role = 'coordinator' }) => {
+// Offline demo only (VITE_USE_MOCK=true): every figure below is sample data. With the live API on,
+// AcademicDashboard renders LiveAcademicDashboard, which shows stored records only.
+const DemoAcademicDashboard = ({ role = 'coordinator' }) => {
     const navigate = useNavigate()
     const { name: authName } = useAuth()
     const roleLabel = getProfileLabel(role)
@@ -281,5 +285,9 @@ const AcademicDashboard = ({ role = 'coordinator' }) => {
         </div>
     )
 }
+
+const AcademicDashboard = ({ role = 'coordinator' }) => (
+    isLiveApiEnabled() ? <LiveAcademicDashboard role={role} /> : <DemoAcademicDashboard role={role} />
+)
 
 export default AcademicDashboard

@@ -189,6 +189,18 @@ export const adminSidebarLinks = [
         icon: ClipboardList,
     },
     {
+        id: 25,
+        title: "Subjects",
+        to: "/admin/class/subjects",
+        icon: BookOpen,
+    },
+    {
+        id: 26,
+        title: "Teacher Allocation",
+        to: "/admin/academic/teacher-allocation",
+        icon: Users,
+    },
+    {
         id: 5,
         title: "Attendance & Leave Management",
         to: "/admin/attendance-and-leave",

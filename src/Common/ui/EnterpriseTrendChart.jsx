@@ -17,7 +17,13 @@ const EnterpriseTrendChart = ({
     onPointClick,
     onItemClick,
     className = '',
+    unit,
+    showPrevious = true,
+    seriesLabel = 'This year',
 }) => {
+    // Without `unit` the chart keeps its original thousands suffix (K axis, k tooltip).
+    const axisUnit = unit ?? 'K'
+    const tooltipUnit = unit ?? 'k'
     const [activeTab, setActiveTab] = useState(tabs[0] || 'Total Users')
     const isInteractive = Boolean(onPointClick || onItemClick)
 
@@ -68,7 +74,9 @@ const EnterpriseTrendChart = ({
             formatter: (params) => {
                 const title = params[0]?.name || ''
                 const lines = params.map(
-                    (p) => `${p.marker} ${p.seriesName}: <b>${p.value}k</b>`
+                    (p) => (p.value === null || p.value === undefined || p.value === '-'
+                        ? `${p.marker} ${p.seriesName}: <b>no data</b>`
+                        : `${p.marker} ${p.seriesName}: <b>${p.value}${tooltipUnit}</b>`)
                 )
                 return `<div class="p-1"><p class="font-semibold mb-1 text-slate-300">${title}</p>${lines.join('<br/>')}${
                     isInteractive ? '<br/><span style="color:#94A3B8;font-size:10px;">Click point to filter</span>' : ''
@@ -101,12 +109,12 @@ const EnterpriseTrendChart = ({
             axisLabel: {
                 color: '#94A3B8',
                 fontSize: 11,
-                formatter: (val) => (val === 0 ? '0' : `${val}K`),
+                formatter: (val) => (val === 0 ? '0' : `${val}${axisUnit}`),
             },
         },
         series: [
             {
-                name: 'This year',
+                name: seriesLabel,
                 type: 'line',
                 smooth: 0.45,
                 showSymbol: isInteractive,
@@ -121,7 +129,7 @@ const EnterpriseTrendChart = ({
                     color: '#1E293B',
                 },
             },
-            {
+            ...(showPrevious ? [{
                 name: 'Last year',
                 type: 'line',
                 smooth: 0.45,
@@ -137,9 +145,9 @@ const EnterpriseTrendChart = ({
                 itemStyle: {
                     color: '#7DD3FC',
                 },
-            },
+            }] : []),
         ],
-    }), [categories, activeData, isInteractive])
+    }), [categories, activeData, isInteractive, showPrevious, seriesLabel, axisUnit, tooltipUnit])
 
     return (
         <div className={`rounded-[1.25rem] border border-slate-200/80 bg-white p-5 shadow-xs ${className}`}>
@@ -167,12 +175,14 @@ const EnterpriseTrendChart = ({
                 <div className='flex items-center gap-3 text-xs font-medium text-slate-600'>
                     <span className='flex items-center gap-1.5'>
                         <span className='inline-block size-2 rounded-full bg-slate-900' />
-                        This year
+                        {seriesLabel}
                     </span>
-                    <span className='flex items-center gap-1.5'>
-                        <span className='inline-block h-0.5 w-3 bg-[#7DD3FC] border-b border-dashed border-[#7DD3FC]' />
-                        Last year
-                    </span>
+                    {showPrevious ? (
+                        <span className='flex items-center gap-1.5'>
+                            <span className='inline-block h-0.5 w-3 bg-[#7DD3FC] border-b border-dashed border-[#7DD3FC]' />
+                            Last year
+                        </span>
+                    ) : null}
                 </div>
             </div>
 

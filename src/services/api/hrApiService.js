@@ -33,6 +33,7 @@ export function mapEmployeeOutToUi(row = {}) {
     phone: row.phone || '',
     department: row.department || '',
     designation: row.designation || '',
+    role: row.role_title || '',
     joiningDate: row.joining_date || '',
     status: row.status || 'Active',
     employmentType: row.employment_type || '',

@@ -288,6 +288,8 @@ class EmployeeOut(BaseModel):
     status: str | None = None
     employment_type: str | None = None
     category: str | None = None
+    # Portal role title (e.g. "Teacher"). Teacher Allocation matches teachers on this as well as designation.
+    role_title: str | None = None
     gross_salary: int | None = None
 
     model_config = {"from_attributes": True}

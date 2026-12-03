@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, Download, EllipsisIcon } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, EllipsisIcon, Plus } from 'lucide-react'
 import mo_user from '../../../assets/images/no-profile.png'
 import Dropdown from '../../../Common/CommonComponents/Dropdown'
+import { Dialog } from '../../../Common/ui'
 import ExportModal from '../../../Common/CommonComponents/ExportModal'
 import RemoveAllocationModal from './Components/RemoveAllocationModal'
 import {
@@ -25,22 +26,25 @@ const filterInputClass =
 
 const TeacherAllocationList = () => {
     const { classes: catalogClasses, subjects: catalogSubjects } = useLiveCatalogLists({ classes: GRADES, subjects: SUBJECTS })
-    useTeacherAllocationData()
+    // Rows are derived on every change of the live roster / allocations (hydration finishes after mount).
+    const dataVersion = useTeacherAllocationData()
+    const [localVersion, setLocalVersion] = useState(0)
     const location = useLocation()
     const routeBase = location.pathname.startsWith('/admin') ? '/admin/academic/teacher-allocation' : ROUTE_BASE
-    const [rows, setRows] = useState(() => getTeacherAllocationRows())
+    const rows = useMemo(
+        () => getTeacherAllocationRows(),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [dataVersion, localVersion, location.key],
+    )
     const [filters, setFilters] = useState(emptyTeacherAllocationFilters)
     const [exportModal, setExportModal] = useState(false)
     const [entriesPerPage, setEntriesPerPage] = useState(10)
     const [removeTarget, setRemoveTarget] = useState(null)
+    const [allocatePickerOpen, setAllocatePickerOpen] = useState(false)
 
     const filteredRows = useMemo(() => filterTeacherAllocationRows(rows, filters), [rows, filters])
 
-    useEffect(() => {
-        setRows(getTeacherAllocationRows())
-    }, [location.key])
-
-    const refreshRows = () => setRows(getTeacherAllocationRows())
+    const refreshRows = () => setLocalVersion((current) => current + 1)
 
     const updateFilter = (key, value) => {
         setFilters((current) => ({ ...current, [key]: value }))
@@ -153,14 +157,24 @@ const TeacherAllocationList = () => {
             <div className='bg-white rounded-2xl shadow-md p-4 mt-8'>
                 <div className='flex justify-between items-center sm:flex-row flex-col gap-y-2 mb-4'>
                     <h2 className='text-xl font-medium text-black'>Teacher Allocation List</h2>
-                    <button
-                        type='button'
-                        onClick={() => setExportModal(true)}
-                        className='bg-[#515DEF] text-white text-sm px-4 py-2 rounded-md hover:opacity-90 transition-all duration-200 cursor-pointer flex items-center gap-x-2'
-                    >
-                        <Download size={16} />
-                        Export
-                    </button>
+                    <div className='flex gap-x-2'>
+                        <button
+                            type='button'
+                            onClick={() => setAllocatePickerOpen(true)}
+                            className='bg-[#515DEF] text-white text-sm px-4 py-2 rounded-md hover:opacity-90 transition-all duration-200 cursor-pointer flex items-center gap-x-2'
+                        >
+                            <Plus size={16} />
+                            Allocate Teacher
+                        </button>
+                        <button
+                            type='button'
+                            onClick={() => setExportModal(true)}
+                            className='bg-[#515DEF] text-white text-sm px-4 py-2 rounded-md hover:opacity-90 transition-all duration-200 cursor-pointer flex items-center gap-x-2'
+                        >
+                            <Download size={16} />
+                            Export
+                        </button>
+                    </div>
                 </div>
                 <div className='flex gap-x-2 items-center my-2'>
                     <select
@@ -264,6 +278,49 @@ const TeacherAllocationList = () => {
                     </button>
                 </div>
             </div>
+
+            <Dialog
+                open={allocatePickerOpen}
+                onClose={() => setAllocatePickerOpen(false)}
+                title='Allocate a teacher'
+                description='Pick a teacher to allocate to classes and subjects, or open an existing allocation to change it.'
+                size='md'
+            >
+                {rows.length === 0 ? (
+                    <p className='text-sm text-[#667085]'>
+                        No teachers found. Teachers come from the HR employee list: add the teacher in the Teacher
+                        Database with the role "Teacher" (or a designation such as "Subject Teacher"), then come back.
+                    </p>
+                ) : (
+                    <ul className='divide-y divide-[#f2f4f7] max-h-[60vh] overflow-y-auto'>
+                        {rows.map((row) => {
+                            const allocated = row.status !== 'Not Allocated'
+                            return (
+                                <li key={row.employeeId} className='flex items-center justify-between gap-3 py-3'>
+                                    <div className='min-w-0'>
+                                        <p className='text-sm font-medium text-[#1E1E1E] truncate'>{row.name}</p>
+                                        <p className='text-xs text-[#667085] truncate'>
+                                            {row.employeeId} · {row.designation || row.department || 'Teacher'}
+                                        </p>
+                                    </div>
+                                    <div className='flex items-center gap-2 shrink-0'>
+                                        <span className={`px-2 py-1 rounded-lg text-xs font-semibold whitespace-nowrap ${allocationStatusColor[row.status]}`}>
+                                            {row.status}
+                                        </span>
+                                        <NavLink
+                                            to={`${routeBase}/${allocated ? 'edit' : 'allocate'}/${row.employeeId}`}
+                                            onClick={() => setAllocatePickerOpen(false)}
+                                            className='text-sm font-semibold text-[#515DEF] hover:underline'
+                                        >
+                                            {allocated ? 'Edit' : 'Allocate'}
+                                        </NavLink>
+                                    </div>
+                                </li>
+                            )
+                        })}
+                    </ul>
+                )}
+            </Dialog>
 
             <ExportModal exportModal={exportModal} setExportModal={setExportModal} exportDescription={exportDescription} />
             <RemoveAllocationModal
